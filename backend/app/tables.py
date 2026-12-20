@@ -33,7 +33,8 @@ class Profile(Base):
     age_max: Mapped[int] = mapped_column(Integer, default=99)
     intention: Mapped[str] = mapped_column(String(40), default="")
     avatar: Mapped[str] = mapped_column(String(20), default="sun")
-    photo: Mapped[str] = mapped_column(Text, default="")  # Moves to object storage in step 2.
+    # Object key in private storage (see app/storage.py). Responses carry a signed link instead.
+    photo_key: Mapped[str] = mapped_column(String(200), default="")
     interests: Mapped[list] = mapped_column(JSON, default=list)
     prompt: Mapped[str] = mapped_column(String(20), default="building")
     status: Mapped[str] = mapped_column(String(10), default="draft", index=True)

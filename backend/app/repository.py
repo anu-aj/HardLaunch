@@ -9,18 +9,33 @@ import secrets
 
 from sqlalchemy import delete, or_, select
 
+from app.storage import photo_url
 from app.tables import (AppSetting, ConnectionEvent, ConnectionPair, Conversation, MeetRequest,
                         Message, Profile, TypeChange)
 from hardlaunch.models import User
 
 USER_FIELDS = [name for name in User.__dataclass_fields__]
-PROFILE_FIELDS = [name for name in USER_FIELDS if name != "id"]
+# The photo is stored as an object key, never as profile data sent by a client.
+PROFILE_FIELDS = [name for name in USER_FIELDS if name not in ("id", "photo")]
 
 
 # ---- profiles -------------------------------------------------------------
 
 def to_user(row):
-    return User.from_dict({name: getattr(row, name) for name in USER_FIELDS})
+    """A domain `User` for the rules. Its `photo` stays empty: the rules would
+    treat a link as an invalid photo. Links are added to responses by `with_photos`."""
+    data = {name: getattr(row, name) for name in PROFILE_FIELDS}
+    data.update(id=row.id, photo="")
+    return User.from_dict(data)
+
+
+def photo_links(session, ids):
+    """{profile_id: signed link} for the given profiles that have a photo."""
+    ids = set(ids)
+    if not ids:
+        return {}
+    rows = session.execute(select(Profile.id, Profile.photo_key).where(Profile.id.in_(ids), Profile.photo_key != ""))
+    return {pid: photo_url(key) for pid, key in rows}
 
 
 def profile_for_subject(session, subject):

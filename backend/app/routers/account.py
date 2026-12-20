@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException
+import uuid
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app import repository as repo, services
@@ -6,6 +9,9 @@ from app.auth import current_subject, issue_token
 from app.config import Settings, get_settings
 from app.db import get_db, lock_matching
 from app.deps import my_profile
+from app.photo_processing import MAX_UPLOAD_BYTES, PhotoError, process_photo
+from app.storage import LocalStorage, get_storage
+from app.supabase_admin import delete_auth_user
 from app.schemas import CompleteRequest, Confirm, DevTokenRequest, DraftRequest
 from hardlaunch.server import configuration
 
@@ -54,8 +60,55 @@ def complete(body: CompleteRequest, row=Depends(my_profile), session: Session = 
 
 
 @router.post("/me/delete")
-def delete_me(body: Confirm, row=Depends(my_profile), session: Session = Depends(get_db)):
-    """Permanently delete the profile, its matches and every conversation involving it."""
+def delete_me(body: Confirm, tasks: BackgroundTasks, row=Depends(my_profile), session: Session = Depends(get_db),
+              settings: Settings = Depends(get_settings)):
+    """Permanently delete the profile, its photo, matches, conversations and sign-in account."""
     if not body.confirm:
         raise HTTPException(422, "Confirm deletion of your profile first.")
-    return services.delete_profile(session, row)
+    subject, photo_key = row.auth_subject, row.photo_key
+    result = services.delete_profile(session, row)
+    # Background tasks run after the transaction has committed.
+    if photo_key:
+        tasks.add_task(get_storage().delete, photo_key)
+    tasks.add_task(delete_auth_user, settings, subject)
+    return result
+
+
+@router.put("/me/photo")
+async def upload_photo(tasks: BackgroundTasks, file: UploadFile = File(...), row=Depends(my_profile),
+                       session: Session = Depends(get_db)):
+    """Upload or replace your photo. It is re-encoded, with location and other metadata removed."""
+    raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    try:
+        data = process_photo(raw)
+    except PhotoError as error:
+        raise HTTPException(422, str(error))
+    old_key = row.photo_key
+    key = f"profiles/{row.id}/{uuid.uuid4().hex}.jpg"
+    get_storage().put(key, data, "image/jpeg")
+    row.photo_key = key
+    session.flush()
+    if old_key:
+        tasks.add_task(get_storage().delete, old_key)
+    return services.session_view(row)
+
+
+@router.delete("/me/photo")
+def delete_photo(tasks: BackgroundTasks, row=Depends(my_profile), session: Session = Depends(get_db)):
+    """Remove your photo; your avatar is shown instead."""
+    old_key = row.photo_key
+    row.photo_key = ""
+    session.flush()
+    if old_key:
+        tasks.add_task(get_storage().delete, old_key)
+    return services.session_view(row)
+
+
+@router.get("/media/{key:path}", include_in_schema=False)
+def media(key: str, expires: int = Query(...), sig: str = Query(...)):
+    """Serves signed links for local development storage only. In production, links go to the bucket."""
+    storage = get_storage()
+    data = storage.read_signed(key, expires, sig) if isinstance(storage, LocalStorage) else None
+    if data is None:
+        raise HTTPException(404, "Not found.")
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})

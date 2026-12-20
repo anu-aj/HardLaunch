@@ -11,6 +11,12 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://hardlaunch:hardlaunch@localhost:5432/hardlaunch"
     # Tokens are HS256 JWTs. In production this is the Supabase project's JWT secret,
     # so tokens issued by Supabase Auth are accepted unchanged.
+    # Supabase project URL, e.g. https://abcd.supabase.co. When set, tokens signed with the
+    # project's asymmetric keys are verified against its published JWKS, and the issuer is checked.
+    supabase_url: str | None = None
+    # Only for account deletion through the Supabase Admin API. Server-side secret: never ship to apps.
+    supabase_service_role_key: str | None = None
+    # HS256 secret: the legacy Supabase JWT secret, or the dev-token signing key.
     jwt_secret: str = "change-me-in-development-only-32-bytes-minimum"
     jwt_audience: str = "authenticated"
     jwt_issuer: str | None = None
@@ -18,6 +24,22 @@ class Settings(BaseSettings):
     dev_auth: bool = False
     cors_origins: list[str] = ["http://localhost:8081", "http://localhost:19006"]
     environment: str = "development"
+
+    # Photo storage. "local" keeps files on disk (development); "s3" works with Supabase
+    # Storage's S3 endpoint, Cloudflare R2 or AWS S3. The bucket must be private.
+    storage_backend: str = "local"
+    local_storage_dir: str = "media"
+    s3_bucket: str = "profile-photos"
+    s3_endpoint_url: str | None = None   # Supabase: https://<project>.supabase.co/storage/v1/s3
+    s3_region: str = "ap-southeast-2"
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: str | None = None
+    photo_url_seconds: int = 3600        # How long a signed photo link works.
+
+    @property
+    def hs256_enabled(self):
+        """HS256 tokens are accepted only with a real secret, so the default can never sign in."""
+        return len(self.jwt_secret) >= 32 and not self.jwt_secret.startswith("change-me")
 
 
 @lru_cache

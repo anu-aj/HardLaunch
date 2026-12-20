@@ -15,13 +15,17 @@ from hardlaunch.validation import ValidationError
 
 def create_app():
     settings = get_settings()
-    if settings.environment == "production" and (settings.dev_auth or len(settings.jwt_secret) < 32
-                                                 or settings.jwt_secret.startswith("change-me")):
-        raise RuntimeError("Production needs HL_JWT_SECRET set and HL_DEV_AUTH off.")
+    if settings.environment == "production":
+        if settings.dev_auth:
+            raise RuntimeError("HL_DEV_AUTH must be off in production.")
+        if not (settings.supabase_url or settings.hs256_enabled):
+            raise RuntimeError("Production needs HL_SUPABASE_URL or a strong HL_JWT_SECRET.")
+        if settings.storage_backend != "s3":
+            raise RuntimeError("Production needs HL_STORAGE_BACKEND=s3.")
     app = FastAPI(title="HardLaunch API", version="0.1.0",
                   docs_url=None if settings.environment == "production" else "/docs")
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
-                       allow_methods=["GET", "POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
+                       allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

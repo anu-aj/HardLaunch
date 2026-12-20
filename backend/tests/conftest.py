@@ -12,7 +12,11 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("HL_DATABASE_URL", url)
     monkeypatch.setenv("HL_DEV_AUTH", "true")
     monkeypatch.setenv("HL_JWT_SECRET", "test-secret-that-is-at-least-32-bytes-long")
+    monkeypatch.setenv("HL_STORAGE_BACKEND", "local")
+    monkeypatch.setenv("HL_LOCAL_STORAGE_DIR", str(tmp_path / "media"))
     from app.config import get_settings
+    from app.storage import get_storage
+    get_storage.cache_clear()
     from app.db import Base, get_engine, reset_engine
     from app import tables  # noqa: F401
     get_settings.cache_clear()
@@ -26,3 +30,4 @@ def client(tmp_path, monkeypatch):
     Base.metadata.drop_all(engine)
     reset_engine()
     get_settings.cache_clear()
+    get_storage.cache_clear()

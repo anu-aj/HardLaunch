@@ -18,7 +18,17 @@ from hardlaunch.validation import validate_profile
 
 
 def session_view(row):
-    return {"profile": repo.to_user(row).to_dict(), "step": row.saved_step, "question_index": row.saved_question_index}
+    profile = repo.to_user(row).to_dict()
+    profile["photo"] = repo.photo_url(row.photo_key)
+    return {"profile": profile, "step": row.saved_step, "question_index": row.saved_question_index}
+
+
+def with_photos(session, cards):
+    """Put a signed photo link on each public profile card (in place) and return them."""
+    links = repo.photo_links(session, [card["id"] for card in cards])
+    for card in cards:
+        card["photo"] = links.get(card["id"], "")
+    return cards
 
 
 def create_profile(session, subject):
@@ -49,6 +59,7 @@ def matches(session, me):
         status = connections.meet_status(state, user.id, other.id)
         details.update(can_chat=status == "mutual", can_unmatch=True, meet_status=status)
         result.append(details)
+    with_photos(session, [details["profile"] for details in result])
     return {"matches": result, "unmatch_policy": connections.quota(state, user.id),
             "active_match_count": len(people), "wavelength": wavelength_summary(user)}
 
@@ -94,7 +105,9 @@ def _check_edit(session, row, data, edited, confirmed):
 
 
 def save_profile(session, row, data, step, question_index, complete, confirm_type_change):
-    data = {**data, "id": row.id}  # The account decides whose profile this is, never the body.
+    # The account decides whose profile this is, never the body. Photos change only
+    # through the photo endpoints, so any photo in the body is ignored.
+    data = {**data, "id": row.id, "photo": ""}
     edited = validate_profile(data, complete=complete)
     if complete:
         step, question_index = "matches", 0
@@ -138,8 +151,10 @@ def list_conversations(session, me):
     users = repo.matching_pool(session, repo.to_user(me))
     state = reconciled_state(session, users)
     person = repo.to_user(me)
-    return [conversations.conversation_details(item, person, users, state)
-            for item in repo.conversations_for(session, me.id)]
+    result = [conversations.conversation_details(item, person, users, state)
+              for item in repo.conversations_for(session, me.id)]
+    with_photos(session, [details["other"] for details in result])
+    return result
 
 
 def get_conversation(session, me, conversation_id):
@@ -148,7 +163,7 @@ def get_conversation(session, me, conversation_id):
     state = reconciled_state(session, users)
     person = repo.to_user(me)
     item = conversations.find_conversation(repo.conversations_for(session, me.id), conversation_id, person)
-    return conversations.conversation_details(item, person, users, state)
+    return _details(session, item, person, users, state)
 
 
 def start_conversation(session, me, other_id):
@@ -159,7 +174,7 @@ def start_conversation(session, me, other_id):
     other = next((u for u in users if u.id == other_id), None)
     item = conversations.start_conversation(repo.conversations_for(session, me.id), person, other, state)
     repo.save_conversation(session, item)
-    return conversations.conversation_details(item, person, users, state)
+    return _details(session, item, person, users, state)
 
 
 def send_message(session, me, conversation_id, text):
@@ -170,7 +185,7 @@ def send_message(session, me, conversation_id, text):
     item = conversations.find_conversation(repo.conversations_for(session, me.id), conversation_id, person)
     conversations.add_message(item, person, users, text, state)
     repo.save_conversation(session, item)
-    return conversations.conversation_details(item, person, users, state)
+    return _details(session, item, person, users, state)
 
 
 def delete_profile(session, me):
@@ -182,3 +197,9 @@ def delete_profile(session, me):
     connections.reconcile(state, repo.matching_pool(session))
     repo.save_state(session, state)
     return {"deleted_id": profile_id, "deleted_name": name, "deleted_conversations": deleted_conversations}
+
+
+def _details(session, item, person, users, state):
+    details = conversations.conversation_details(item, person, users, state)
+    with_photos(session, [details["other"]])
+    return details

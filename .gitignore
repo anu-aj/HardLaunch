@@ -37,3 +37,4 @@ branding/posters/
 !backend/requirements-dev.txt
 !backend/pytest.ini
 backend/.env
+backend/media/

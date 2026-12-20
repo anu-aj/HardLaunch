@@ -19,8 +19,11 @@ services:
     environment:
       HL_DATABASE_URL: postgresql+psycopg://hardlaunch:hardlaunch@db:5432/hardlaunch
       HL_DEV_AUTH: "true"
+      HL_LOCAL_STORAGE_DIR: /srv/media
+    volumes: [media:/srv/media]
     ports: ["8080:8080"]
     depends_on:
       db: {condition: service_healthy}
 volumes:
   pgdata:
+  media:

@@ -7,7 +7,7 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY hardlaunch hardlaunch
 COPY backend backend
 WORKDIR /srv/backend
-RUN useradd --system app && chown -R app /srv
+RUN useradd --system app && mkdir -p /srv/media && chown -R app /srv
 USER app
 EXPOSE 8080
 # Apply migrations, then serve.
