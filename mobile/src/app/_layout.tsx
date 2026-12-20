@@ -1,0 +1,37 @@
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { Loading } from '../components/ui';
+import { AuthProvider } from '../lib/auth';
+import { SessionProvider } from '../lib/session';
+import { colors, fonts } from '../lib/theme';
+
+export default function RootLayout() {
+  const [loaded] = useFonts({
+    [fonts.display]: require('../../assets/fonts/bricolage.ttf'),
+    [fonts.body]: require('../../assets/fonts/instrument.ttf'),
+  });
+  if (!loaded) return <Loading />;
+  return (
+    <SafeAreaProvider>
+      <AuthProvider>
+        <SessionProvider>
+          <StatusBar style="dark" />
+          <Stack screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.cream },
+            headerTintColor: colors.brand,
+            headerTitleStyle: { fontFamily: fonts.display, color: colors.ink },
+            headerStyle: { backgroundColor: colors.cream },
+            headerShadowVisible: false,
+          }}>
+            <Stack.Screen name="match/[id]" options={{ headerShown: true, title: 'Introduction' }} />
+            <Stack.Screen name="chat/[id]" options={{ headerShown: true, title: 'Chat' }} />
+          </Stack>
+        </SessionProvider>
+      </AuthProvider>
+    </SafeAreaProvider>
+  );
+}

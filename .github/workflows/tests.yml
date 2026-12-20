@@ -26,3 +26,19 @@ jobs:
         env:
           HL_DATABASE_URL: postgresql+psycopg://hardlaunch:hardlaunch@localhost:5432/hardlaunch_test
         run: alembic upgrade head && alembic check
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22", cache: npm, cache-dependency-path: mobile/package-lock.json}
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Web build
+        run: npx expo export --platform web
+        env: {EXPO_OFFLINE: "1"}

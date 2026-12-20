@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "HardLaunch",
+    "slug": "hardlaunch",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.hardlaunch.mobile",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Choose a profile photo to show your introductions."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#312070",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "app.hardlaunch.mobile"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro",
+      "name": "HardLaunch",
+      "themeColor": "#312070"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a profile photo to show your introductions.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "backgroundColor": "#F6F3FB"
+        }
+      ]
+    ],
+    "scheme": "hardlaunch",
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}
