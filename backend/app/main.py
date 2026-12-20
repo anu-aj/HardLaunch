@@ -1,0 +1,60 @@
+"""HardLaunch API. Run: uvicorn app.main:app --reload (from backend/)."""
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+
+from app.config import get_settings
+from app.db import get_engine
+from app.routers import account, matching
+from hardlaunch.connections import ConnectionError
+from hardlaunch.conversations import ConversationError
+from hardlaunch.validation import ValidationError
+
+
+def create_app():
+    settings = get_settings()
+    if settings.environment == "production" and (settings.dev_auth or len(settings.jwt_secret) < 32
+                                                 or settings.jwt_secret.startswith("change-me")):
+        raise RuntimeError("Production needs HL_JWT_SECRET set and HL_DEV_AUTH off.")
+    app = FastAPI(title="HardLaunch API", version="0.1.0",
+                  docs_url=None if settings.environment == "production" else "/docs")
+    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
+                       allow_methods=["GET", "POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    # The domain rules raise their own errors; map them to the same statuses as the prototype.
+    @app.exception_handler(ValidationError)
+    async def validation_error(request, error: ValidationError):
+        return JSONResponse({"detail": str(error), "fields": error.errors}, 422)
+
+    @app.exception_handler(ConversationError)
+    async def conversation_error(request, error: ConversationError):
+        return JSONResponse({"detail": str(error)}, error.status)
+
+    @app.exception_handler(ConnectionError)
+    async def connection_error(request, error: ConnectionError):
+        payload = dict(error.payload)
+        payload["detail"] = payload.pop("error", "That action is not allowed.")
+        return JSONResponse(payload, error.status)
+
+    @app.get("/health")
+    def health():
+        with get_engine().connect() as connection:
+            connection.execute(text("SELECT 1"))
+        return {"status": "ok"}
+
+    app.include_router(account.router)
+    app.include_router(matching.router)
+    return app
+
+
+app = create_app()

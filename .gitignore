@@ -31,3 +31,9 @@ prep.txt
 
 # Poster drafts (kept locally)
 branding/posters/
+
+# Backend
+!backend/requirements.txt
+!backend/requirements-dev.txt
+!backend/pytest.ini
+backend/.env

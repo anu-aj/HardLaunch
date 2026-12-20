@@ -1,0 +1,26 @@
+# Local development: Postgres + the API.  docker compose up --build
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: hardlaunch
+      POSTGRES_PASSWORD: hardlaunch
+      POSTGRES_DB: hardlaunch
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hardlaunch"]
+      interval: 2s
+      retries: 20
+  api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    environment:
+      HL_DATABASE_URL: postgresql+psycopg://hardlaunch:hardlaunch@db:5432/hardlaunch
+      HL_DEV_AUTH: "true"
+    ports: ["8080:8080"]
+    depends_on:
+      db: {condition: service_healthy}
+volumes:
+  pgdata:

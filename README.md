@@ -32,6 +32,8 @@ How it works:
 - Your relationship type can change only once a month.
 - Every introduction explains itself, and blocking is always free.
 
+> **New:** a production-ready API (FastAPI + PostgreSQL) that reuses these same rules is in [`backend/`](backend/README.md).
+
 HardLaunch is a COMP9001 proof of concept. It runs on one laptop, with fictional
 sample people and no online accounts.
 

@@ -1,0 +1,28 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_USER: hardlaunch, POSTGRES_PASSWORD: hardlaunch, POSTGRES_DB: hardlaunch_test}
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r backend/requirements-dev.txt
+      - name: Prototype tests
+        run: python -B -m pytest -q tests
+      - name: API tests (PostgreSQL)
+        working-directory: backend
+        env:
+          HL_TEST_DATABASE_URL: postgresql+psycopg://hardlaunch:hardlaunch@localhost:5432/hardlaunch_test
+        run: python -B -m pytest -q
+      - name: Migrations apply cleanly
+        working-directory: backend
+        env:
+          HL_DATABASE_URL: postgresql+psycopg://hardlaunch:hardlaunch@localhost:5432/hardlaunch_test
+        run: alembic upgrade head && alembic check
