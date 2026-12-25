@@ -19,6 +19,11 @@ export function setTokenSource(source: () => Promise<string | null>) {
   tokenSource = source;
 }
 
+/** The current token, for the live connection. */
+export function currentToken() {
+  return tokenSource();
+}
+
 async function request<T>(path: string, { method = 'GET', body, form }: Options = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   const token = await tokenSource();
@@ -55,6 +60,11 @@ export const api = {
   deleteMe: () => request<{ deleted_id: string }>('/v1/me/delete', { method: 'POST', body: { confirm: true } }),
   uploadPhoto: (form: FormData) => request<SessionView>('/v1/me/photo', { method: 'PUT', form }),
   removePhoto: () => request<SessionView>('/v1/me/photo', { method: 'DELETE' }),
+
+  addPushToken: (token: string, platform: string) =>
+    request<void>('/v1/me/push-tokens', { method: 'POST', body: { token, platform } }),
+  removePushToken: (token: string) =>
+    request<void>('/v1/me/push-tokens/remove', { method: 'POST', body: { token } }),
 
   matches: () => request<MatchesView>('/v1/matches'),
   meet: (id: string) => request<MatchesView>(`/v1/matches/${encodeURIComponent(id)}/meet`, { method: 'POST' }),

@@ -12,7 +12,8 @@ from app.deps import my_profile
 from app.photo_processing import MAX_UPLOAD_BYTES, PhotoError, process_photo
 from app.storage import LocalStorage, get_storage
 from app.supabase_admin import delete_auth_user
-from app.schemas import CompleteRequest, Confirm, DevTokenRequest, DraftRequest
+from app.push import valid_token
+from app.schemas import CompleteRequest, Confirm, DevTokenRequest, DraftRequest, PushTokenRemove, PushTokenRequest
 from hardlaunch.server import configuration
 
 router = APIRouter(prefix="/v1")
@@ -112,3 +113,18 @@ def media(key: str, expires: int = Query(...), sig: str = Query(...)):
     if data is None:
         raise HTTPException(404, "Not found.")
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
+
+
+
+@router.post("/me/push-tokens", status_code=204)
+def add_push_token(body: PushTokenRequest, row=Depends(my_profile), session: Session = Depends(get_db)):
+    """Register this device for notifications (an Expo push token)."""
+    if not valid_token(body.token):
+        raise HTTPException(422, "That is not an Expo push token.")
+    repo.save_push_token(session, row.id, body.token, body.platform)
+
+
+@router.post("/me/push-tokens/remove", status_code=204)
+def remove_push_token(body: PushTokenRemove, row=Depends(my_profile), session: Session = Depends(get_db)):
+    """Stop notifications on this device, for example when signing out."""
+    repo.remove_push_token(session, row.id, body.token)

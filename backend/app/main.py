@@ -1,5 +1,8 @@
 """HardLaunch API. Run: uvicorn app.main:app --reload (from backend/)."""
 
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -7,7 +10,8 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.db import get_engine
-from app.routers import account, matching
+from app.events import hub, listen
+from app.routers import account, matching, realtime
 from hardlaunch.connections import ConnectionError
 from hardlaunch.conversations import ConversationError
 from hardlaunch.validation import ValidationError
@@ -22,7 +26,23 @@ def create_app():
             raise RuntimeError("Production needs HL_SUPABASE_URL or a strong HL_JWT_SECRET.")
         if settings.storage_backend != "s3":
             raise RuntimeError("Production needs HL_STORAGE_BACKEND=s3.")
-    app = FastAPI(title="HardLaunch API", version="0.1.0",
+    @asynccontextmanager
+    async def lifespan(app):
+        hub.loop = asyncio.get_running_loop()
+        listener = None
+        if get_engine().dialect.name == "postgresql":
+            ready = asyncio.Event()
+            listener = asyncio.create_task(listen(settings.database_url, ready))
+            try:
+                await asyncio.wait_for(ready.wait(), 10)
+            except asyncio.TimeoutError:
+                pass  # Keeps retrying in the background; requests still work.
+        yield
+        if listener is not None:
+            listener.cancel()
+        hub.loop = None
+
+    app = FastAPI(title="HardLaunch API", version="0.1.0", lifespan=lifespan,
                   docs_url=None if settings.environment == "production" else "/docs")
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
                        allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Authorization", "Content-Type"])
@@ -58,6 +78,7 @@ def create_app():
 
     app.include_router(account.router)
     app.include_router(matching.router)
+    app.include_router(realtime.router)
     return app
 
 

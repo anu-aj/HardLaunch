@@ -41,3 +41,12 @@ class StartConversation(BaseModel):
 
 class SendMessage(BaseModel):
     text: str = Field(max_length=4000)  # The 1,000-character rule is checked by the domain.
+
+
+class PushTokenRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    platform: Literal["ios", "android"] = "ios"
+
+
+class PushTokenRemove(BaseModel):
+    token: str = Field(min_length=1, max_length=200)

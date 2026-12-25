@@ -108,3 +108,14 @@ class Message(Base):
     sender_id: Mapped[str] = mapped_column(String(64))
     text: Mapped[str] = mapped_column(String(1000))
     sent_at: Mapped[str] = mapped_column(String(40))
+
+
+class PushToken(Base):
+    """An Expo push token for one device. A device belongs to one profile at a time."""
+    __tablename__ = "push_tokens"
+
+    token: Mapped[str] = mapped_column(String(200), primary_key=True)
+    profile_id: Mapped[str] = mapped_column(String(64), index=True)
+    platform: Mapped[str] = mapped_column(String(10), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)

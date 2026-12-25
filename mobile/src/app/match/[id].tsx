@@ -8,12 +8,14 @@ import { confirm, notify } from '../../lib/confirm';
 import { useSession } from '../../lib/session';
 import { colors, fonts, radius, space } from '../../lib/theme';
 import type { MatchesView } from '../../lib/types';
+import { useLiveEvents } from '../../lib/realtime';
 import { useLoad } from '../../lib/useLoad';
 
 export default function MatchDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { config } = useSession();
-  const { data, setData, error } = useLoad(api.matches);
+  const { data, setData, error, reload } = useLoad(api.matches);
+  useLiveEvents((event) => { if (event.type !== 'message') reload(); });
   const [busy, setBusy] = useState('');
   const match = data?.matches.find((m) => m.profile.id === id);
 

@@ -49,6 +49,14 @@
           "imageWidth": 180,
           "backgroundColor": "#F6F3FB"
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#D43A78",
+          "defaultChannel": "default"
+        }
       ]
     ],
     "scheme": "hardlaunch",

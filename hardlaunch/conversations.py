@@ -81,7 +81,7 @@ def add_message(item, person, users, text, state=None):
     if not isinstance(text, str) or not text.strip() or len(text.strip()) > 1000:
         raise ConversationError("Write a message between 1 and 1,000 characters.")
     message = {"id": uuid.uuid4().hex, "sender_id": person.id, "text": text.strip(),
-               "sent_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+               "sent_at": datetime.now(timezone.utc).isoformat(timespec="microseconds")}
     item["messages"].append(message)
     return message
 

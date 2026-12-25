@@ -1,9 +1,12 @@
 import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar, Body, Button, Card, ErrorText, Eyebrow, Heading, Loading, Row, Title } from '../../components/ui';
 import { api } from '../../lib/api';
+import { dismissPushPrompt, pushPrompt, registerForPush } from '../../lib/notifications';
+import { useLiveEvents } from '../../lib/realtime';
 import { colors, fonts, radius, space } from '../../lib/theme';
 import type { Match } from '../../lib/types';
 import { useLoad } from '../../lib/useLoad';
@@ -21,6 +24,9 @@ function nextUnmatch(at: string | null) {
 
 export default function Introductions() {
   const { data, error, refreshing, reload } = useLoad(api.matches);
+  const [askPush, setAskPush] = useState(false);
+  useLiveEvents((event) => { if (event.type !== 'message') reload(); });
+  useEffect(() => { pushPrompt().then((p) => setAskPush(p === 'ask')); }, []);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.cream }} edges={['top', 'left', 'right']}>
@@ -29,6 +35,21 @@ export default function Introductions() {
         <Eyebrow>Your introductions</Eyebrow>
         <Title>Up to three, chosen with care.</Title>
         <ErrorText>{error}</ErrorText>
+        {askPush && data && (
+          <Card style={{ marginTop: space(4), backgroundColor: colors.lilac, borderColor: colors.lilac }}>
+            <Heading>Know when it’s mutual</Heading>
+            <Body muted>Get a notification when someone you’d like to meet says yes too, or sends you a message.
+              We never show message text on your lock screen.</Body>
+            <Row style={{ marginTop: space(4), flexWrap: 'wrap' }}>
+              <Button label="Turn on notifications" style={{ flexGrow: 1 }} onPress={async () => {
+                setAskPush(false);
+                await registerForPush(true).catch(() => false);
+                await dismissPushPrompt();
+              }} />
+              <Button kind="quiet" label="Not now" onPress={() => { setAskPush(false); dismissPushPrompt(); }} />
+            </Row>
+          </Card>
+        )}
         {!data && !error && <View style={{ height: 200 }}><Loading /></View>}
         {data && data.matches.length === 0 && (
           <Card style={{ marginTop: space(4) }}>

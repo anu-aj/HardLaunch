@@ -7,7 +7,7 @@ the prototype's RLock.
 
 import uuid
 
-from app import repository as repo
+from app import events, push, repository as repo
 from app.db import lock_matching
 from app.tables import Profile
 from hardlaunch import catalog, connections, conversations
@@ -42,8 +42,30 @@ def reconciled_state(session, users):
     """Load matches, keep eligible ones, fill free places, and save any change."""
     state = repo.load_state(session)
     connections.reconcile(state, users)
-    repo.save_state(session, state)
+    save_and_announce(session, state)
     return state
+
+
+def save_and_announce(session, state, actor_id=None):
+    """Save the connection state, then tell the people whose matches changed.
+
+    One person's "I'd like to meet" stays private: only they are told, until it is mutual.
+    """
+    change = repo.save_state(session, state)
+    touched = {pid for pair in change["added"] + change["removed"] + change["mutual"] for pid in pair}
+    if actor_id and change["requested"]:
+        touched.add(actor_id)
+    events.publish(session, {"type": "matches", "to": sorted(touched)})
+    if change["added"]:
+        push.notify(session, [pid for pair in change["added"] for pid in pair], "A new introduction",
+                    "Someone new is on your wavelength. Take a look.", "/introductions")
+    if change["mutual"]:
+        people = repo.names(session, [pid for pair in change["mutual"] for pid in pair])
+        for a, b in change["mutual"]:
+            for me, other in ((a, b), (b, a)):
+                push.notify(session, [me], "It's mutual",
+                            f"You and {people.get(other, 'your match')} both want to meet. Say hello.", f"/match/{other}")
+    return change
 
 
 def matches(session, me):
@@ -90,7 +112,7 @@ def _check_edit(session, row, data, edited, confirmed):
                 raise ConversationError("Please confirm the change first. Your relationship type will then stay "
                                         "the same for a month.", 409)
             connections.record_type_change(state, stored.id)
-            repo.save_state(session, state)
+            save_and_announce(session, state)
         return edited, len(partners)
     if not partners:
         return edited, 0
@@ -130,7 +152,7 @@ def _act(session, me, action, *args):
     users = repo.matching_pool(session, repo.to_user(me))
     state = reconciled_state(session, users)
     action(state, users, *args)
-    repo.save_state(session, state)
+    save_and_announce(session, state, actor_id=me.id)
     return matches(session, me)
 
 
@@ -183,8 +205,13 @@ def send_message(session, me, conversation_id, text):
     state = reconciled_state(session, users)
     person = repo.to_user(me)
     item = conversations.find_conversation(repo.conversations_for(session, me.id), conversation_id, person)
-    conversations.add_message(item, person, users, text, state)
+    message = conversations.add_message(item, person, users, text, state)
     repo.save_conversation(session, item)
+    # Both people get the event: the sender's other devices stay in step too.
+    events.publish(session, {"type": "message", "conversation_id": item["id"], "message": message,
+                             "to": item["participants"]})
+    others = [pid for pid in item["participants"] if pid != me.id]
+    push.notify(session, others, "New message", f"{me.name} sent you a message.", f"/chat/{item['id']}")
     return _details(session, item, person, users, state)
 
 
@@ -195,7 +222,7 @@ def delete_profile(session, me):
     name, profile_id = me.name, me.id
     deleted_conversations = repo.delete_profile_data(session, profile_id)
     connections.reconcile(state, repo.matching_pool(session))
-    repo.save_state(session, state)
+    save_and_announce(session, state)
     return {"deleted_id": profile_id, "deleted_name": name, "deleted_conversations": deleted_conversations}
 
 

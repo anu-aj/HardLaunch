@@ -7,6 +7,7 @@ import { Avatar, Body, Button, Card, Eyebrow, Heading, Row, Screen, Title } from
 import { ApiError, api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { confirm, notify } from '../../lib/confirm';
+import { unregisterPush } from '../../lib/notifications';
 import { useSession } from '../../lib/session';
 import { colors, fonts, radius, space } from '../../lib/theme';
 import { useLoad } from '../../lib/useLoad';
@@ -59,7 +60,8 @@ export default function You() {
     if (!ok) return;
     setBusy('delete');
     try {
-      await api.deleteMe();
+      await api.deleteMe();  // Also removes this account's devices from notifications.
+      await unregisterPush();
       await signOut();
       setMe(null);
       router.replace('/sign-in');
@@ -109,7 +111,7 @@ export default function You() {
       <Body muted style={{ fontSize: 13, marginTop: space(2), marginBottom: space(6) }}>
         Your relationship type can change once a month.
       </Body>
-      <Button kind="secondary" label="Sign out" onPress={async () => { await signOut(); router.replace('/sign-in'); }} />
+      <Button kind="secondary" label="Sign out" onPress={async () => { await unregisterPush(); await signOut(); router.replace('/sign-in'); }} />
       <Button kind="quiet" label="Delete my profile" busy={busy === 'delete'} onPress={deleteAccount} style={{ marginTop: space(4) }} />
     </Screen>
   );

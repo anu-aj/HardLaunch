@@ -5,6 +5,7 @@ import type { ColorValue } from 'react-native';
 
 import { Loading } from '../../components/ui';
 import { useAuth } from '../../lib/auth';
+import { useRealtime } from '../../lib/realtime';
 import { useSession } from '../../lib/session';
 import { colors, fonts } from '../../lib/theme';
 
@@ -18,6 +19,7 @@ function icon(name: IconName) {
 export default function TabsLayout() {
   const { ready, signedIn } = useAuth();
   const { me } = useSession();
+  const { unread } = useRealtime();
   if (!ready || (signedIn && me === undefined)) return <Loading />;
   if (!signedIn || !me || me.profile.status !== 'complete') return <Redirect href="/" />;
   return (
@@ -30,7 +32,10 @@ export default function TabsLayout() {
       sceneStyle: { backgroundColor: colors.cream },
     }}>
       <Tabs.Screen name="introductions" options={{ title: 'Introductions', tabBarIcon: icon('heart-outline') }} />
-      <Tabs.Screen name="chats" options={{ title: 'Chats', tabBarIcon: icon('chatbubbles-outline') }} />
+      <Tabs.Screen name="chats" options={{
+        title: 'Chats', tabBarIcon: icon('chatbubbles-outline'),
+        tabBarBadge: unread.size ? unread.size : undefined, tabBarBadgeStyle: { backgroundColor: colors.pinkDeep },
+      }} />
       <Tabs.Screen name="you" options={{ title: 'You', tabBarIcon: icon('person-circle-outline') }} />
     </Tabs>
   );

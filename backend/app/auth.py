@@ -63,20 +63,33 @@ def verify(token, settings):
     raise jwt.InvalidAlgorithmError(f"Unsupported algorithm {algorithm!r}.")
 
 
-def current_subject(credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
-                    settings: Settings = Depends(get_settings)) -> str:
-    unauthorised = HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in to continue.",
-                                 headers={"WWW-Authenticate": "Bearer"})
-    if credentials is None:
-        raise unauthorised
+class AuthError(Exception):
+    def __init__(self, status_code, message):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def account_claims(token, settings):
+    """Verified claims of a token that may use HardLaunch, or AuthError."""
     try:
-        claims = verify(credentials.credentials, settings)
+        claims = verify(token, settings)
     except (jwt.PyJWTError, ValueError):
-        raise unauthorised
+        raise AuthError(401, "Sign in to continue.")
     subject = claims["sub"]
     if not isinstance(subject, str) or not subject or len(subject) > 128:
-        raise unauthorised
+        raise AuthError(401, "Sign in to continue.")
     # Supabase "anonymous sign-ins" are not accountable people: they cannot use a dating service.
     if claims.get("is_anonymous") is True:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Sign in with your phone or email to continue.")
-    return subject
+        raise AuthError(403, "Sign in with your phone or email to continue.")
+    return claims
+
+
+def current_subject(credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+                    settings: Settings = Depends(get_settings)) -> str:
+    if credentials is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in to continue.", headers={"WWW-Authenticate": "Bearer"})
+    try:
+        return account_claims(credentials.credentials, settings)["sub"]
+    except AuthError as error:
+        headers = {"WWW-Authenticate": "Bearer"} if error.status_code == 401 else None
+        raise HTTPException(error.status_code, str(error), headers=headers)

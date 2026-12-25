@@ -11,7 +11,7 @@ from sqlalchemy import delete, or_, select
 
 from app.storage import photo_url
 from app.tables import (AppSetting, ConnectionEvent, ConnectionPair, Conversation, MeetRequest,
-                        Message, Profile, TypeChange)
+                        Message, Profile, PushToken, TypeChange)
 from hardlaunch.models import User
 
 USER_FIELDS = [name for name in User.__dataclass_fields__]
@@ -87,7 +87,11 @@ def _event_key(event):
 
 
 def save_state(session, state):
-    """Write the difference between the stored state and `state`."""
+    """Write the difference between the stored state and `state`.
+
+    Returns the change, so callers can tell people about it:
+    {"added": new pairs, "removed": ended pairs, "mutual": pairs that just became mutual}.
+    """
     before = load_state(session)
 
     old_pairs = {tuple(sorted(p)) for p in before["pairs"]}
@@ -118,6 +122,12 @@ def save_state(session, state):
         session.execute(delete(TypeChange).where(TypeChange.profile_id == pid, TypeChange.at == at))
     session.add_all(TypeChange(profile_id=pid, at=at) for pid, at in sorted(new_changes - old_changes, key=lambda c: c[1]))
     session.flush()
+
+    def mutual(requests):
+        return {tuple(sorted((a, b))) for a, b in requests if (b, a) in requests}
+    return {"added": sorted(new_pairs - old_pairs), "removed": sorted(old_pairs - new_pairs),
+            "mutual": sorted(mutual(new_requests) - mutual(old_requests)),
+            "requested": sorted(new_requests - old_requests)}
 
 
 # ---- conversations --------------------------------------------------------
@@ -152,6 +162,26 @@ def delete_profile_data(session, profile_id):
     if ids:
         session.execute(delete(Message).where(Message.conversation_id.in_(ids)))
         session.execute(delete(Conversation).where(Conversation.id.in_(ids)))
+    session.execute(delete(PushToken).where(PushToken.profile_id == profile_id))
     session.execute(delete(Profile).where(Profile.id == profile_id))
     session.flush()
     return len(ids)
+
+
+def save_push_token(session, profile_id, token, platform):
+    """Register a device. A device signed in to a new account moves to that account."""
+    row = session.get(PushToken, token)
+    if row is None:
+        session.add(PushToken(token=token, profile_id=profile_id, platform=platform))
+    else:
+        row.profile_id, row.platform = profile_id, platform
+    session.flush()
+
+
+def remove_push_token(session, profile_id, token):
+    session.execute(delete(PushToken).where(PushToken.token == token, PushToken.profile_id == profile_id))
+    session.flush()
+
+
+def names(session, ids):
+    return dict(session.execute(select(Profile.id, Profile.name).where(Profile.id.in_(set(ids)))).all())

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar, Body, Card, ErrorText, Eyebrow, Heading, Loading, Row, Title } from '../../components/ui';
 import { api } from '../../lib/api';
+import { useLiveEvents, useRealtime } from '../../lib/realtime';
 import { useSession } from '../../lib/session';
 import { colors, fonts, radius, space } from '../../lib/theme';
 import { useLoad } from '../../lib/useLoad';
@@ -11,6 +12,8 @@ import { useLoad } from '../../lib/useLoad';
 export default function Chats() {
   const { me } = useSession();
   const { data, error, refreshing, reload } = useLoad(api.conversations);
+  const { unread } = useRealtime();
+  useLiveEvents(() => reload());
   const sorted = [...(data ?? [])].sort((a, b) =>
     (b.messages.at(-1)?.sent_at ?? '').localeCompare(a.messages.at(-1)?.sent_at ?? ''));
 
@@ -37,8 +40,8 @@ export default function Chats() {
               <Row>
                 <Avatar person={chat.other} size={52} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.name}>{chat.other.name}</Text>
-                  <Body muted style={{ fontSize: 14 }} >
+                  <Text style={styles.name}>{chat.other.name}{unread.has(chat.id) ? <Text style={styles.dot}>  ●</Text> : null}</Text>
+                  <Body muted={!unread.has(chat.id)} style={{ fontSize: 14 }}>
                     {last ? `${last.sender_id === me?.profile.id ? 'You: ' : ''}${last.text}` : 'Say hello'}
                   </Body>
                 </View>
@@ -56,5 +59,6 @@ const styles = StyleSheet.create({
   content: { padding: space(5), paddingBottom: space(10), width: '100%', maxWidth: 640, alignSelf: 'center' },
   row: { backgroundColor: colors.paper, borderRadius: 20, padding: space(4), borderWidth: 1, borderColor: colors.line, marginTop: space(3) },
   name: { fontFamily: fonts.display, fontSize: 18, color: colors.ink },
+  dot: { color: colors.pinkDeep, fontSize: 12 },
   ended: { fontFamily: fonts.body, fontSize: 12, color: colors.muted, backgroundColor: colors.cream, borderRadius: radius.pill, paddingHorizontal: space(2), paddingVertical: 2, overflow: 'hidden' },
 });

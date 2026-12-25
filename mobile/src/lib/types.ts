@@ -105,3 +105,10 @@ export interface AppConfig {
   chapters: string[];
   questions: Question[];
 }
+
+/** Events on the live connection (backend/app/routers/realtime.py). */
+export type LiveEvent =
+  | { type: 'message'; conversation_id: string; message: Message }
+  | { type: 'matches' }
+  /** Sent by the app itself after (re)connecting: anything may have changed meanwhile. */
+  | { type: 'resync' };

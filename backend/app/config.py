@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     s3_secret_access_key: str | None = None
     photo_url_seconds: int = 3600        # How long a signed photo link works.
 
+    # Push notifications through Expo. Off by default so development never sends real pushes.
+    push_enabled: bool = False
+    # Optional: with "enhanced push security" on in the Expo project, pushes need this token.
+    expo_access_token: str | None = None
+
     @property
     def hs256_enabled(self):
         """HS256 tokens are accepted only with a real secret, so the default can never sign in."""

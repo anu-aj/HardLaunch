@@ -1,6 +1,6 @@
 /**
- * A conversation. Until realtime arrives (step 4), new messages are fetched
- * every few seconds while this screen is open.
+ * A conversation. New messages arrive live over the realtime connection; the
+ * whole conversation is refetched after any reconnection, so nothing is missed.
  */
 
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -10,11 +10,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Body, ErrorText, Loading } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
+import { useLiveEvents, useRealtime } from '../../lib/realtime';
 import { useSession } from '../../lib/session';
 import { colors, fonts, radius, space } from '../../lib/theme';
-import type { Conversation } from '../../lib/types';
-
-const POLL_MS = 4000;
+import type { Conversation, Message } from '../../lib/types';
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -34,11 +33,21 @@ export default function Chat() {
     }
   }, [id]);
 
+  const { markRead, setOpenChat } = useRealtime();
   useFocusEffect(useCallback(() => {
     load();
-    const timer = setInterval(load, POLL_MS);
-    return () => clearInterval(timer);
-  }, [load]));
+    setOpenChat(id);
+    markRead(id);
+    return () => setOpenChat(null);
+  }, [load, id, markRead, setOpenChat]));
+
+  useLiveEvents((event) => {
+    if (event.type === 'message' && event.conversation_id === id) {
+      setChat((current) => current && { ...current, messages: addMessage(current.messages, event.message) });
+    } else if (event.type === 'resync' || event.type === 'matches') {
+      load();  // Reconnected, or the match changed (the chat may have closed).
+    }
+  });
 
   useEffect(() => {
     if (chat?.messages.length) setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50);
@@ -49,7 +58,9 @@ export default function Chat() {
     if (!body || sending) return;
     setSending(true);
     try {
-      setChat(await api.send(id, body));
+      const updated = await api.send(id, body);
+      // The live event for this message may have arrived first: keep any messages already shown.
+      setChat((current) => ({ ...updated, messages: (current?.messages ?? []).reduce(addMessage, updated.messages) }));
       setText('');
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Not sent. Please try again.');
@@ -120,3 +131,9 @@ const styles = StyleSheet.create({
   sendText: { fontFamily: fonts.body, fontWeight: '700', color: colors.paper, fontSize: 16 },
   closed: { textAlign: 'center', padding: space(5), fontSize: 14 },
 });
+
+/** Add a message once, in time order. */
+function addMessage(messages: Message[], message: Message): Message[] {
+  if (messages.some((m) => m.id === message.id)) return messages;
+  return [...messages, message].sort((a, b) => a.sent_at.localeCompare(b.sent_at) || a.id.localeCompare(b.id));
+}

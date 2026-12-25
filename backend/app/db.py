@@ -5,8 +5,10 @@ advisory lock: the database replaces the prototype's in-process RLock, so the
 rules stay correct with several API workers or servers.
 """
 
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+import logging
+
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import get_settings
 
@@ -54,3 +56,28 @@ def lock_matching(session):
     """Serialise matching, quota checks and their writes until the transaction ends."""
     if session.bind.dialect.name == "postgresql":
         session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": MATCHING_LOCK_KEY})
+
+
+# ---- work that must wait until the transaction has committed ---------------
+# Realtime events (on SQLite) and push notifications must never announce a change
+# that was rolled back, so they are queued on the session and run after commit.
+
+_log = logging.getLogger("hardlaunch.db")
+
+
+def on_commit(session, callback):
+    session.info.setdefault("after_commit", []).append(callback)
+
+
+@event.listens_for(Session, "after_commit")
+def _run_after_commit(session):
+    for callback in session.info.pop("after_commit", []):
+        try:
+            callback()
+        except Exception:  # A failed notification must never fail the request.
+            _log.exception("After-commit task failed")
+
+
+@event.listens_for(Session, "after_rollback")
+def _drop_after_commit(session):
+    session.info.pop("after_commit", None)

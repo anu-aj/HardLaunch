@@ -192,3 +192,16 @@ def test_simultaneous_unmatches_cannot_beat_the_limit(client):
         codes = list(pool.map(lambda other: client.post(f"/v1/matches/{other}/unmatch", headers=a,
                                                         json={"confirm": True}).status_code, targets))
     assert sorted(codes) == [200, 200, 429]
+
+
+def test_messages_sent_within_a_second_stay_in_order(client):
+    a, a_id, b, b_id = pair(client)
+    client.post(f"/v1/matches/{b_id}/meet", headers=a)
+    client.post(f"/v1/matches/{a_id}/meet", headers=b)
+    chat = client.post("/v1/conversations", headers=a, json={"other_id": b_id}).json()
+    texts = [f"message {i}" for i in range(12)]
+    for i, text in enumerate(texts):
+        client.post(f"/v1/conversations/{chat['id']}/messages", headers=a if i % 2 else b, json={"text": text})
+    for headers in (a, b):
+        shown = client.get(f"/v1/conversations/{chat['id']}", headers=headers).json()["messages"]
+        assert [m["text"] for m in shown] == texts

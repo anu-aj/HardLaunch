@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { LiveLayer } from '../components/LiveLayer';
 import { Loading } from '../components/ui';
 import { AuthProvider } from '../lib/auth';
 import { SessionProvider } from '../lib/session';
@@ -18,6 +19,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AuthProvider>
         <SessionProvider>
+          <LiveLayer>
           <StatusBar style="dark" />
           <Stack screenOptions={{
             headerShown: false,
@@ -30,6 +32,7 @@ export default function RootLayout() {
             <Stack.Screen name="match/[id]" options={{ headerShown: true, title: 'Introduction' }} />
             <Stack.Screen name="chat/[id]" options={{ headerShown: true, title: 'Chat' }} />
           </Stack>
+          </LiveLayer>
         </SessionProvider>
       </AuthProvider>
     </SafeAreaProvider>
