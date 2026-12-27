@@ -7,10 +7,11 @@ dicts. This module loads those from the database and writes back only what chang
 
 import secrets
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select, update
 
 from app.storage import photo_url
-from app.tables import (AppSetting, ConnectionEvent, ConnectionPair, Conversation, MeetRequest,
+from app.schedule import utc
+from app.tables import (AppSetting, ConnectionEvent, ConnectionPair, Conversation, DropRun, MeetRequest,
                         Message, Profile, PushToken, TypeChange)
 from hardlaunch.models import User
 
@@ -185,3 +186,54 @@ def remove_push_token(session, profile_id, token):
 
 def names(session, ids):
     return dict(session.execute(select(Profile.id, Profile.name).where(Profile.id.in_(set(ids)))).all())
+
+
+# ---- drops and expiry ------------------------------------------------------
+
+def pair_timelines(session, profile_id=None):
+    """For each active introduction (optionally one person's): when it was made,
+    when it became mutual, and when the first message was sent."""
+    query = select(ConnectionPair)
+    if profile_id:
+        query = query.where(or_(ConnectionPair.user_a == profile_id, ConnectionPair.user_b == profile_id))
+    pairs = list(session.scalars(query))
+    if not pairs:
+        return []
+    ids = {pid for p in pairs for pid in (p.user_a, p.user_b)}
+    said_yes = {(m.from_id, m.to_id): utc(m.created_at) for m in session.scalars(
+        select(MeetRequest).where(MeetRequest.from_id.in_(ids)))}
+    first_messages = {(a, b): at for a, b, at in session.execute(
+        select(Conversation.participant_a, Conversation.participant_b, func.min(Message.sent_at))
+        .join(Message, Message.conversation_id == Conversation.id)
+        .where(Conversation.participant_a.in_(ids))
+        .group_by(Conversation.participant_a, Conversation.participant_b))}
+    timelines = []
+    for p in pairs:
+        a_yes, b_yes = said_yes.get((p.user_a, p.user_b)), said_yes.get((p.user_b, p.user_a))
+        first = first_messages.get((p.user_a, p.user_b))
+        timelines.append({
+            "a": p.user_a, "b": p.user_b, "created_at": utc(p.created_at),
+            "mutual_at": max(a_yes, b_yes) if a_yes and b_yes else None,
+            "said_yes": {pid for pid, yes in ((p.user_a, a_yes), (p.user_b, b_yes)) if yes},
+            "first_message_at": utc(first) if first else None,
+            "reminded_at": utc(p.reminded_at),
+        })
+    return timelines
+
+
+def mark_reminded(session, a, b, at):
+    session.execute(update(ConnectionPair).where(ConnectionPair.user_a == a, ConnectionPair.user_b == b)
+                    .values(reminded_at=at))
+
+
+def drop_has_run(session, city, drop_at):
+    return session.scalar(select(DropRun.id).where(DropRun.city == city, DropRun.drop_at == drop_at)) is not None
+
+
+def record_drop(session, city, drop_at, introductions):
+    session.add(DropRun(city=city, drop_at=drop_at, introductions=introductions))
+    session.flush()
+
+
+def complete_ids_in(session, city):
+    return set(session.scalars(select(Profile.id).where(Profile.city == city, Profile.status == "complete")))

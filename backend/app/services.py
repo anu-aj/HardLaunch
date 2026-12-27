@@ -6,8 +6,10 @@ the prototype's RLock.
 """
 
 import uuid
+from datetime import datetime, timezone
 
-from app import events, push, repository as repo
+from app import events, push, repository as repo, schedule
+from app.config import get_settings
 from app.db import lock_matching
 from app.tables import Profile
 from hardlaunch import catalog, connections, conversations
@@ -38,15 +40,29 @@ def create_profile(session, subject):
     return row
 
 
-def reconciled_state(session, users):
-    """Load matches, keep eligible ones, fill free places, and save any change."""
+NO_FILL = frozenset()  # Keep and remove introductions, but make none: they arrive in drops.
+WELCOME = ("Your first introductions are here", "People on your wavelength are waiting. Take a look.")
+WEEKLY = ("Your introductions are here", "This week's introductions have arrived. Take a look.")
+INTRODUCTION = ("A new introduction", "Someone new is on your wavelength. Take a look.")
+
+
+def now_utc():
+    return datetime.now(timezone.utc)
+
+
+def reconciled_state(session, users, fill_ids=NO_FILL, intro=INTRODUCTION):
+    """Load matches, drop ones that no longer fit, optionally fill free places, and save.
+
+    New introductions are made only in weekly drops (run_drop) and when someone first
+    finishes their profile (fill_ids={their id}), never on ordinary requests.
+    """
     state = repo.load_state(session)
-    connections.reconcile(state, users)
-    save_and_announce(session, state)
+    connections.reconcile(state, users, fill_ids)
+    save_and_announce(session, state, intro=intro)
     return state
 
 
-def save_and_announce(session, state, actor_id=None):
+def save_and_announce(session, state, actor_id=None, intro=INTRODUCTION):
     """Save the connection state, then tell the people whose matches changed.
 
     One person's "I'd like to meet" stays private: only they are told, until it is mutual.
@@ -57,8 +73,7 @@ def save_and_announce(session, state, actor_id=None):
         touched.add(actor_id)
     events.publish(session, {"type": "matches", "to": sorted(touched)})
     if change["added"]:
-        push.notify(session, [pid for pair in change["added"] for pid in pair], "A new introduction",
-                    "Someone new is on your wavelength. Take a look.", "/introductions")
+        push.notify(session, [pid for pair in change["added"] for pid in pair], *intro, "/introductions")
     if change["mutual"]:
         people = repo.names(session, [pid for pair in change["mutual"] for pid in pair])
         for a, b in change["mutual"]:
@@ -70,19 +85,29 @@ def save_and_announce(session, state, actor_id=None):
 
 def matches(session, me):
     lock_matching(session)
+    expire_overdue(session)
     users = repo.matching_pool(session)
     state = reconciled_state(session, users)
     user = repo.to_user(me)
+    settings = get_settings()
+    deadlines = {}
+    for timeline in repo.pair_timelines(session, me.id):
+        other = timeline["b"] if timeline["a"] == me.id else timeline["a"]
+        deadlines[other] = schedule.expiry(timeline, settings)
     people = [other for other in users if connections.active_pair(state, user.id, other.id)]
     rank = rank_by_alignment if catalog.requires_quiz(user.intention) else rank_by_shared_interests
     result = []
     for other in rank(user, people):
         details = match_details(user, other)
         status = connections.meet_status(state, user.id, other.id)
-        details.update(can_chat=status == "mutual", can_unmatch=True, meet_status=status)
+        fades_at, fades_because = deadlines.get(other.id, (None, None))
+        details.update(can_chat=status == "mutual", can_unmatch=True, meet_status=status,
+                       expires_at=fades_at.isoformat() if fades_at else None, expires_reason=fades_because)
         result.append(details)
     with_photos(session, [details["profile"] for details in result])
-    return {"matches": result, "unmatch_policy": connections.quota(state, user.id),
+    next_drop = schedule.next_drop(me.city, now_utc(), settings) if me.city in schedule.CITY_ZONES else None
+    return {"matches": result, "next_drop_at": next_drop.isoformat() if next_drop else None,
+            "unmatch_policy": connections.quota(state, user.id),
             "active_match_count": len(people), "wavelength": wavelength_summary(user)}
 
 
@@ -136,11 +161,14 @@ def save_profile(session, row, data, step, question_index, complete, confirm_typ
     if step == "quiz" and not catalog.requires_quiz(edited.intention):
         step, question_index = "review", 0
     lock_matching(session)
+    first_time = complete and row.status != "complete"
     edited, refreshed = _check_edit(session, row, data, edited, confirm_type_change)
     edited.saved_step, edited.saved_question_index = step, question_index
     repo.write_user(session, row, edited)
-    if refreshed:
-        reconciled_state(session, repo.matching_pool(session))
+    if first_time or refreshed:
+        # Nobody should wait days for their first introductions: new profiles (and
+        # people starting again with a new relationship type) get theirs straight away.
+        reconciled_state(session, repo.matching_pool(session), fill_ids={row.id}, intro=WELCOME)
     view = session_view(row)
     if refreshed:
         view["matches_refreshed"] = refreshed
@@ -161,11 +189,11 @@ def meet(session, me, other_id):
 
 
 def unmatch(session, me, other_id, reason):
-    return _act(session, me, lambda state, users: connections.unmatch(state, users, me.id, other_id, reason))
+    return _act(session, me, lambda state, users: connections.unmatch(state, users, me.id, other_id, reason, fill_ids=NO_FILL))
 
 
 def block(session, me, other_id, report):
-    return _act(session, me, lambda state, users: connections.block(state, users, me.id, other_id, report))
+    return _act(session, me, lambda state, users: connections.block(state, users, me.id, other_id, report, fill_ids=NO_FILL))
 
 
 def list_conversations(session, me):
@@ -221,7 +249,7 @@ def delete_profile(session, me):
     connections.remove_profile(state, me.id)
     name, profile_id = me.name, me.id
     deleted_conversations = repo.delete_profile_data(session, profile_id)
-    connections.reconcile(state, repo.matching_pool(session))
+    connections.reconcile(state, repo.matching_pool(session), NO_FILL)
     save_and_announce(session, state)
     return {"deleted_id": profile_id, "deleted_name": name, "deleted_conversations": deleted_conversations}
 
@@ -230,3 +258,70 @@ def _details(session, item, person, users, state):
     details = conversations.conversation_details(item, person, users, state)
     with_photos(session, [details["other"]])
     return details
+
+
+# ---- weekly drops, expiry and reminders --------------------------------------
+
+def expire_overdue(session, now=None):
+    """End introductions nobody acted on in time. Call with the matching lock held."""
+    now = now or now_utc()
+    settings = get_settings()
+    overdue = []
+    for timeline in repo.pair_timelines(session):
+        fades_at, _ = schedule.expiry(timeline, settings)
+        if fades_at is not None and fades_at <= now:
+            overdue.append((timeline["a"], timeline["b"]))
+    if not overdue:
+        return 0
+    users = repo.matching_pool(session)
+    state = repo.load_state(session)
+    for a, b in overdue:
+        connections.expire(state, users, a, b, now, fill_ids=NO_FILL)
+    save_and_announce(session, state)
+    return len(overdue)
+
+
+def send_reminders(session, now=None):
+    """One gentle nudge, a day before an introduction fades, to whoever needs to act."""
+    now = now or now_utc()
+    settings = get_settings()
+    sent = 0
+    for timeline in repo.pair_timelines(session):
+        fades_at, why = schedule.expiry(timeline, settings)
+        if fades_at is None or timeline["reminded_at"] is not None or not now < fades_at <= now + schedule.REMIND_BEFORE:
+            continue
+        pair = {timeline["a"], timeline["b"]}
+        if why == "pending":
+            push.notify(session, pair - timeline["said_yes"], "An introduction is waiting",
+                        "It fades tomorrow unless you both say you'd like to meet.", "/introductions")
+        else:
+            push.notify(session, pair, "Say hello", "You both said yes. Your chat fades tomorrow if nobody writes.",
+                        "/chats")
+        repo.mark_reminded(session, timeline["a"], timeline["b"], now)
+        sent += 1
+    return sent
+
+
+def run_drop(session, city, drop_at):
+    """Introduce people in one city, filling everyone's free places. Runs once per drop."""
+    if repo.drop_has_run(session, city, drop_at):
+        return None
+    before = {tuple(sorted(p)) for p in repo.load_state(session)["pairs"]}
+    state = reconciled_state(session, repo.matching_pool(session), fill_ids=repo.complete_ids_in(session, city),
+                             intro=WEEKLY)
+    added = len({tuple(sorted(p)) for p in state["pairs"]} - before)
+    repo.record_drop(session, city, drop_at, added)
+    return added
+
+
+def tick(session, now=None):
+    """The scheduled job: expire, remind, then run any drop that is due. Safe to repeat."""
+    now = now or now_utc()
+    settings = get_settings()
+    lock_matching(session)
+    report = {"expired": expire_overdue(session, now), "reminded": send_reminders(session, now), "drops": {}}
+    for city in schedule.CITY_ZONES:
+        added = run_drop(session, city, schedule.latest_drop(city, now, settings))
+        if added is not None:
+            report["drops"][city] = added
+    return report

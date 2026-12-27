@@ -9,6 +9,7 @@ import { dismissPushPrompt, pushPrompt, registerForPush } from '../../lib/notifi
 import { useLiveEvents } from '../../lib/realtime';
 import { colors, fonts, radius, space } from '../../lib/theme';
 import type { Match } from '../../lib/types';
+import { dropLabel, fadeNote } from '../../lib/time';
 import { useLoad } from '../../lib/useLoad';
 
 export function meetLabel(match: Match) {
@@ -34,6 +35,9 @@ export default function Introductions() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => reload(true)} tintColor={colors.brand2} />}>
         <Eyebrow>Your introductions</Eyebrow>
         <Title>Up to three, chosen with care.</Title>
+        {data?.next_drop_at ? (
+          <Body muted>New introductions arrive each week. Next: <Text style={{ fontWeight: '700', color: colors.brand }}>{dropLabel(data.next_drop_at)}</Text>.</Body>
+        ) : null}
         <ErrorText>{error}</ErrorText>
         {askPush && data && (
           <Card style={{ marginTop: space(4), backgroundColor: colors.lilac, borderColor: colors.lilac }}>
@@ -55,8 +59,8 @@ export default function Introductions() {
           <Card style={{ marginTop: space(4) }}>
             <Heading>No introductions yet</Heading>
             <Body muted>We only introduce people who share your intention, live in your city and fit each other’s
-              preferences. We never widen your preferences to fill the space. New people join every day: we’ll
-              introduce someone as soon as there’s a real fit.</Body>
+              preferences, and we never widen your preferences to fill the space. New people join every day.
+              {data.next_drop_at ? ` Your next introductions arrive ${dropLabel(data.next_drop_at)}.` : ''}</Body>
             <Button kind="secondary" label="Check again" onPress={() => reload(true)} style={{ marginTop: space(4) }} />
           </Card>
         )}
@@ -80,6 +84,9 @@ export default function Introductions() {
               <Text style={styles.iceTitle}>Icebreaker</Text>
               <Body>{match.icebreaker}</Body>
             </View>
+            {match.expires_at ? (
+              <Text style={styles.fade}>{fadeNote(match.expires_at, match.expires_reason, match.profile.name)}</Text>
+            ) : null}
           </Pressable>
         ))}
         {data && (
@@ -102,4 +109,5 @@ const styles = StyleSheet.create({
   icebreaker: { marginTop: space(4), backgroundColor: colors.blush, borderRadius: 16, padding: space(4) },
   iceTitle: { fontFamily: fonts.body, fontSize: 13, fontWeight: '700', color: colors.accentText, marginBottom: 2 },
   policy: { fontSize: 13, marginTop: space(6), textAlign: 'center' },
+  fade: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, marginTop: space(3) },
 });

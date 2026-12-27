@@ -29,6 +29,8 @@ async function timed(label, promise) {
   const zara = await person(browser, 'demo-zara');
   const ethan = await person(browser, 'demo-ethan');
   const live = { timeout: 3000 };  // Live updates must arrive quickly; nothing here polls.
+  // Screens underneath stay mounted (and update live too), so look inside the open chat.
+  const inChat = (page, text) => page.getByLabel('Messages').getByText(text);
 
   // Zara says yes. Ethan's screen must not reveal it.
   await zara.getByLabel('Open introduction to Ethan').click();
@@ -46,7 +48,7 @@ async function timed(label, promise) {
   await zara.getByRole('button', { name: 'Message Ethan' }).click();
   await ethan.goBack();
   await ethan.getByRole('tab', { name: /Chats/ }).click();
-  await zara.getByLabel('Message').fill('Hi Ethan! Cooking this weekend?');
+  await zara.getByLabel('Message', { exact: true }).fill('Hi Ethan! Cooking this weekend?');
   await zara.getByRole('button', { name: 'Send' }).click();
   await timed('Ethan sees the message in his chat list', ethan.getByText('Hi Ethan! Cooking this weekend?').waitFor(live));
   await ethan.getByRole('tab', { name: /Chats.*1|1.*Chats/ }).waitFor(live);
@@ -54,17 +56,17 @@ async function timed(label, promise) {
 
   // Both in the chat: messages appear on the other screen without reloading.
   await ethan.getByLabel('Chat with Zara').click();
-  await ethan.getByText('Hi Ethan! Cooking this weekend?').waitFor();
-  await ethan.getByLabel('Message').fill('Yes! Risotto. You?');
+  await inChat(ethan, 'Hi Ethan! Cooking this weekend?').waitFor();
+  await ethan.getByLabel('Message', { exact: true }).fill('Yes! Risotto. You?');
   await ethan.getByRole('button', { name: 'Send' }).click();
-  await timed('Zara sees the reply', zara.getByText('Yes! Risotto. You?').waitFor(live));
-  await zara.getByLabel('Message').fill('Dumplings, if you help fold them.');
+  await timed('Zara sees the reply', inChat(zara, 'Yes! Risotto. You?').waitFor(live));
+  await zara.getByLabel('Message', { exact: true }).fill('Dumplings, if you help fold them.');
   await zara.getByRole('button', { name: 'Send' }).click();
-  await timed('Ethan sees the next message', ethan.getByText('Dumplings, if you help fold them.').waitFor(live));
+  await timed('Ethan sees the next message', inChat(ethan, 'Dumplings, if you help fold them.').waitFor(live));
   await ethan.screenshot({ path: path.join(S, 'shots', 'live-2-ethan-chat.png') });
   // Messages sent within the same second still show in the order they were sent, on both screens.
   for (const page of [zara, ethan]) {
-    const text = await page.locator('body').innerText();
+    const text = await page.getByLabel('Messages').innerText();
     const order = ['Hi Ethan! Cooking', 'Yes! Risotto', 'Dumplings, if you'].map((t) => text.indexOf(t));
     if (order.some((i) => i < 0) || order[0] > order[1] || order[1] > order[2]) throw new Error('Messages out of order');
   }
@@ -77,9 +79,9 @@ async function timed(label, promise) {
   await ethan.getByRole('tab', { name: /Introductions/ }).click();
   await ethan.getByLabel('Open introduction to Zara').click();
   await ethan.getByRole('button', { name: 'Block', exact: true }).click();
-  await timed('Zara’s chat closes', zara.getByText(/no longer active|has ended/).waitFor(live));
+  await timed('Zara’s chat closes', zara.getByText(/This connection (has ended|is no longer active)/).waitFor(live));
   // Each message is shown once, even though it arrives both live and in the send reply.
-  const copies = await zara.getByText('Dumplings, if you help fold them.').count();
+  const copies = await inChat(zara, 'Dumplings, if you help fold them.').count();
   if (copies !== 1) throw new Error(`Message shown ${copies} times`);
 
   const errors = [...zara.errors, ...ethan.errors];

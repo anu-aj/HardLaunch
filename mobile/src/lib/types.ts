@@ -51,6 +51,9 @@ export interface Match {
   can_chat: boolean;
   can_unmatch: boolean;
   meet_status: 'not_yet' | 'waiting' | 'mutual';
+  /** When this introduction fades if nobody acts, and why; null once people are talking. */
+  expires_at: string | null;
+  expires_reason: 'pending' | 'hello' | null;
 }
 
 export interface UnmatchPolicy {
@@ -74,6 +77,8 @@ export interface Wavelength {
 
 export interface MatchesView {
   matches: Match[];
+  /** When this city's next weekly introductions arrive. */
+  next_drop_at: string | null;
   unmatch_policy: UnmatchPolicy;
   active_match_count: number;
   wavelength: Wavelength | null;

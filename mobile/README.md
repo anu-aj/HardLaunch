@@ -11,6 +11,7 @@ logo's indigo and pink, and the six avatars) and its flow.
 | Onboarding | About you, who you'd like to meet, interests, avatar and prompt, the 15-question quiz for long-term seekers, then a card preview. Each step saves a draft, so people can leave and resume |
 | Introductions | Up to three matches, each with its label, reasons and an icebreaker, plus the unmatch allowance. Pull to refresh |
 | Introduction detail | Full card, score, why you were introduced, "I'd like to meet", then Message. Unmatch, Block, and Block and report |
+| Introductions (step 5) | New introductions arrive each week; the screen shows when, and each introduction shows when it fades |
 | Chats / Chat | Conversations with mutual matches. Messages arrive live, with an unread badge on the Chats tab |
 | You | Profile card, add or change a photo (metadata stripped by the API), your wavelength, edit profile, sign out, delete profile |
 
@@ -120,7 +121,6 @@ the API answering "no profile yet" for the new account.
   Apple once another social login is offered.
 - **Sessions** are stored with AsyncStorage. Moving them to the device keychain
   (expo-secure-store with encryption for the larger Supabase session) is a hardening step.
-- Weekly introduction drops and match expiry are step 5.
 - Push notifications have not been tried on a real phone yet: that needs the EAS project
   and Apple and Google credentials above.
 - Lint flagged no issues, but there are no unit tests for the app yet. The browser

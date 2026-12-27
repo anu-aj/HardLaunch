@@ -79,7 +79,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(S, 'shots', name 
   await page.getByLabel('Open introduction to Zara').click();
   await btn("I'd like to meet").click();
   await btn('Message Zara').click();
-  await page.getByLabel('Message').fill('Hi Zara! Which book would you lend me first?');
+  await page.getByLabel('Message', { exact: true }).fill('Hi Zara! Which book would you lend me first?');
   await page.getByRole('button', { name: 'Send' }).click();
   await page.getByText('Which book would you lend me first?').waitFor();
   await page.goBack();
@@ -89,7 +89,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(S, 'shots', name 
   await page.getByRole('tab', { name: /Chats/ }).click();
   await page.getByLabel('Chat with Ethan').click();
   await page.getByText('Which book would you lend me first?').waitFor();
-  await page.getByLabel('Message').fill('The Remains of the Day. You?');
+  await page.getByLabel('Message', { exact: true }).fill('The Remains of the Day. You?');
   await page.getByRole('button', { name: 'Send' }).click();
   await page.getByText('The Remains of the Day. You?').waitFor();
   await shot(page, '07-chat');

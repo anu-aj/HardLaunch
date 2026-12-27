@@ -6,7 +6,7 @@ Each gets the auth subject "demo-<name>", so a dev token for that subject signs 
 Refuses to run when HL_ENVIRONMENT=production.
 """
 
-from app import repository as repo
+from app import repository as repo, services
 from app.config import get_settings
 from app.db import get_db
 from app.tables import Profile
@@ -26,8 +26,10 @@ def main():
             session.add(row)
             repo.write_user(session, row, user)
             added += 1
+    # Introductions come in weekly drops, so give the demo people theirs now.
+    services.reconciled_state(session, repo.matching_pool(session), fill_ids=None)
     next(db, None)  # Commits.
-    print(f"Added {added} demo profiles. Sign in with a dev token for e.g. 'demo-zara'.")
+    print(f"Added {added} demo profiles, with introductions. Sign in with a dev token for e.g. 'demo-zara'.")
 
 
 if __name__ == "__main__":

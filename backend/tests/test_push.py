@@ -89,7 +89,7 @@ def test_new_introductions_notify_without_naming_anyone(client, sent):
     person(client, "ben", name="Ben", gender="man", likes=["woman"])
     client.get("/v1/matches", headers=sign_in(client, "ben"))
     assert [(c["to"], c["title"], c["body"]) for c in calls] == [
-        (TOKEN_A, "A new introduction", "Someone new is on your wavelength. Take a look.")]
+        (TOKEN_A, "Your first introductions are here", "People on your wavelength are waiting. Take a look.")]
 
 
 def test_uninstalled_apps_lose_their_token(client, sent):

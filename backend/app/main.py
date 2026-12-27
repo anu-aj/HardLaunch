@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from app import jobs
 from app.config import get_settings
 from app.db import get_engine
 from app.events import hub, listen
@@ -37,7 +38,10 @@ def create_app():
                 await asyncio.wait_for(ready.wait(), 10)
             except asyncio.TimeoutError:
                 pass  # Keeps retrying in the background; requests still work.
+        scheduler = asyncio.create_task(jobs.loop()) if settings.run_jobs else None
         yield
+        if scheduler is not None:
+            scheduler.cancel()
         if listener is not None:
             listener.cancel()
         hub.loop = None

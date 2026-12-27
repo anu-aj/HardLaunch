@@ -77,6 +77,7 @@ export default function Chat() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
         <FlatList
           ref={list}
+          accessibilityLabel="Messages"
           data={chat.messages}
           keyExtractor={(m) => m.id}
           contentContainerStyle={styles.messages}

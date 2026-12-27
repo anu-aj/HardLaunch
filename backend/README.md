@@ -1,6 +1,6 @@
 # HardLaunch API (FastAPI + PostgreSQL + Supabase)
 
-Steps 1, 2 and 4 of the move to a commercial stack. The tested rules in `../hardlaunch/`
+Steps 1, 2, 4 and 5 of the move to a commercial stack. The tested rules in `../hardlaunch/`
 (scoring, matching, consent, limits, validation) are reused **unchanged**. This
 backend replaces the prototype's local server, JSON files and "active profile"
 switching with:
@@ -175,6 +175,41 @@ new introduction:
 Tokens of uninstalled apps (Expo's `DeviceNotRegistered`) are deleted automatically.
 A device signed in to a new account moves to that account, and signing out removes it.
 
+## Weekly introductions and fading matches (step 5)
+
+New introductions arrive together once a week instead of whenever a place frees up:
+Sunday 7pm local time in each city by default (`HL_DROP_WEEKDAY`, `HL_DROP_HOUR`; the
+time zones are in `app/schedule.py`). It gives people something to look forward to and
+stops the app feeling like a slot machine. A new profile gets its first introductions
+straight away, so nobody waits a week after signing up; so does someone who starts again
+with a new relationship type. Unmatching or blocking frees a place that refills at the
+next drop. `GET /v1/matches` returns `next_drop_at`.
+
+Introductions fade, without using anyone's unmatch allowance, and are never made again:
+
+| Introduction | Fades after | Reminder |
+|---|---|---|
+| Not mutual yet | `HL_PENDING_DAYS` (5) days | A day before, to whoever hasn't said yes |
+| Mutual, but nobody has written | `HL_HELLO_DAYS` (4) days after it became mutual | A day before, to both |
+| People are talking | Never (either person can still unmatch) | |
+
+Each match in `GET /v1/matches` carries `expires_at` and `expires_reason`
+(`pending` or `hello`). Overdue matches also fade whenever anyone loads their matches,
+so the rules hold even if the job is late.
+
+**Running the job.** Drops, fading and reminders run in one idempotent job. Either run
+it every 5 minutes from any scheduler (Render or Railway cron, GitHub Actions, a
+Kubernetes CronJob):
+
+```bash
+python -m app.jobs
+```
+
+or set `HL_RUN_JOBS=true` to run it inside the API process every
+`HL_JOBS_INTERVAL_SECONDS` (300). Running it from several places at once is safe: it
+takes the matching lock, and each city's drop is recorded in `drop_runs` so it happens
+once. If the job was down at drop time, the next run catches up.
+
 ## Known limits, for later steps
 
 - **Scale:** each matching request loads all completed profiles and the connection
@@ -189,6 +224,9 @@ A device signed in to a new account moves to that account, and signing out remov
 - **Push delivery** is best effort: a failed request to Expo is logged, not retried, and
   Expo's delivery receipts are not checked yet. A small outbox table and a retry job would
   fix both. Quiet hours and per-type notification settings are not built yet.
+- **Drops are global per city.** Everyone in a city gets introductions at once; at large
+  scale the drop should be batched so it doesn't hold the matching lock for long. Matching
+  is still one pool, fine for thousands of profiles, not millions.
 - **Unread counts** live in the app only. They reset if the app restarts; storing
   "last read" per conversation on the server would make them durable and sync across devices.
 - **Chat** is request/response. Realtime and push notifications come in step 4.

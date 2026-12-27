@@ -51,6 +51,8 @@ class ConnectionPair(Base):
     user_a: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_b: Mapped[str] = mapped_column(String(64), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    # When the "fades tomorrow" reminder went out, so it is sent once.
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class MeetRequest(Base):
@@ -119,3 +121,15 @@ class PushToken(Base):
     platform: Mapped[str] = mapped_column(String(10), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+class DropRun(Base):
+    """A weekly introduction drop that has run for a city. Makes each drop happen once."""
+    __tablename__ = "drop_runs"
+    __table_args__ = (UniqueConstraint("city", "drop_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    city: Mapped[str] = mapped_column(String(40))
+    drop_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ran_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    introductions: Mapped[int] = mapped_column(Integer, default=0)

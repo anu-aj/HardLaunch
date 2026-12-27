@@ -28,6 +28,7 @@ WINDOW_HOURS = 7
 TYPE_CHANGE_DAYS = 30   # Relationship type is a real decision: it can change once a month.
 UNMATCH_REASON = "did_not_vibe"
 BLOCK_REASONS = ["blocked", "reported"]   # Safety actions never use the unmatch allowance.
+EXPIRED_REASON = "expired"   # An introduction nobody acted on in time. Uses nobody's allowance.
 
 
 class ConnectionError(ValueError):
@@ -90,7 +91,7 @@ def _validate_state(state):
         pair = checked_pair(event["participants"])
         if event["actor_id"] not in pair:
             raise ValueError("Connection data has an invalid unmatch event.")
-        if event["reason"] != UNMATCH_REASON and event["reason"] not in BLOCK_REASONS:
+        if event["reason"] not in [UNMATCH_REASON, EXPIRED_REASON, *BLOCK_REASONS]:
             raise ValueError("Connection data has an invalid unmatch event.")
         _timestamp(event["at"])
         if pair in excluded:
@@ -169,8 +170,12 @@ def _lottery_key(seed, pair):
     return hashlib.sha256(value.encode("utf-8")).digest()
 
 
-def reconcile(state, users):
+def reconcile(state, users, fill_ids=None):
     """Retain eligible active pairs and fill only free slots for all intentions.
+
+    `fill_ids` limits who may get new introductions: only pairs including at least
+    one of these people are added. None (the default) fills for everyone; an empty
+    set only retains and removes pairs. The API uses this for weekly drops.
 
     New pairs are added best score first, in three rounds so nobody is left out:
       round 1: pairs that give both people their first match
@@ -198,6 +203,8 @@ def reconcile(state, users):
             pair = (first, second)
             other = people[second]
             if pair in active or pair in excluded or not scoring.eligible(person, other):
+                continue
+            if fill_ids is not None and first not in fill_ids and second not in fill_ids:
                 continue
             alignment = (scoring.compatible(person, other) if requires_quiz(person.intention)
                          else len(set(person.interests) & set(other.interests)))
@@ -252,8 +259,8 @@ def quota(state, profile_id, now=None):
             "server_now": current.isoformat()}
 
 
-def _end_connection(state, people, person_id, other_id, reason, current):
-    """Remove the pair, remember that it ended, then refill free places."""
+def _end_connection(state, people, person_id, other_id, reason, current, fill_ids=None):
+    """Remove the pair, remember that it ended, then refill free places (see reconcile)."""
     pair = _pair(person_id, other_id)
     remaining = []
     for participants in state["pairs"]:
@@ -262,7 +269,7 @@ def _end_connection(state, people, person_id, other_id, reason, current):
     state["pairs"] = remaining
     state["unmatches"].append({"participants": list(pair), "actor_id": person_id,
                               "at": current.isoformat(), "reason": reason})
-    reconcile(state, people)
+    reconcile(state, people, fill_ids)
 
 
 def _check_active(state, people, person_id, other_id):
@@ -272,7 +279,7 @@ def _check_active(state, people, person_id, other_id):
         raise ConnectionError(409, {"error": "This connection is no longer active."})
 
 
-def unmatch(state, users, person_id, other_id, reason=UNMATCH_REASON, now=None):
+def unmatch(state, users, person_id, other_id, reason=UNMATCH_REASON, now=None, fill_ids=None):
     """Remove a mutual connection, record its permanent exclusion, then refill."""
     _validate_state(state)
     if reason != UNMATCH_REASON:
@@ -285,11 +292,11 @@ def unmatch(state, users, person_id, other_id, reason=UNMATCH_REASON, now=None):
         raise ConnectionError(429, {"error": "You have used your two unmatches for now. "
                                              "Real connections take time, so new introductions arrive after seven hours.",
                                     "unmatch_policy": allowance})
-    _end_connection(state, people, person_id, other_id, reason, current)
+    _end_connection(state, people, person_id, other_id, reason, current, fill_ids)
     return quota(state, person_id, current)
 
 
-def block(state, users, person_id, other_id, report=False, now=None):
+def block(state, users, person_id, other_id, report=False, now=None, fill_ids=None):
     """End a connection for safety. Always allowed, and never uses the unmatch allowance."""
     _validate_state(state)
     people = _people(users)
@@ -299,8 +306,18 @@ def block(state, users, person_id, other_id, report=False, now=None):
         reason = "reported"
     else:
         reason = "blocked"
-    _end_connection(state, people, person_id, other_id, reason, current)
+    _end_connection(state, people, person_id, other_id, reason, current, fill_ids)
     return quota(state, person_id, current)
+
+
+def expire(state, users, first, second, now=None, fill_ids=None):
+    """End an introduction nobody acted on in time. It is never introduced again."""
+    _validate_state(state)
+    people = _people(users)
+    if not active_pair(state, first, second):
+        return
+    a, b = _pair(first, second)
+    _end_connection(state, people, a, b, EXPIRED_REASON, _utc(now), fill_ids)
 
 
 def want_to_meet(state, person_id, other_id):

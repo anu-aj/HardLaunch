@@ -127,11 +127,11 @@ def test_two_unmatches_per_seven_hours(client):
     a, _ = person(client, "alex", name="Alex", gender="woman", likes=["man"])
     for i in range(6):
         person(client, f"man{i}", name=f"Man{i}", gender="man", likes=["woman"])
-    for expected in (1, 0):
+    for expected, active in ((1, 2), (0, 1)):
         other = client.get("/v1/matches", headers=a).json()["matches"][0]["profile"]["id"]
         result = client.post(f"/v1/matches/{other}/unmatch", headers=a, json={"confirm": True}).json()
         assert result["unmatch_policy"]["remaining"] == expected
-        assert result["active_match_count"] == 3  # Replaced straight away.
+        assert result["active_match_count"] == active  # Refilled at the next weekly drop.
     other = client.get("/v1/matches", headers=a).json()["matches"][0]["profile"]["id"]
     refused = client.post(f"/v1/matches/{other}/unmatch", headers=a, json={"confirm": True})
     assert refused.status_code == 429

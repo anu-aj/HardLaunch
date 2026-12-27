@@ -9,6 +9,7 @@ import { useSession } from '../../lib/session';
 import { colors, fonts, radius, space } from '../../lib/theme';
 import type { MatchesView } from '../../lib/types';
 import { useLiveEvents } from '../../lib/realtime';
+import { dropLabel, fadeNote } from '../../lib/time';
 import { useLoad } from '../../lib/useLoad';
 
 export default function MatchDetail() {
@@ -52,7 +53,7 @@ export default function MatchDetail() {
   const unmatch = () => act('unmatch', async () => {
     const left = data.unmatch_policy.remaining;
     const ok = await confirm(`Unmatch ${person.name}?`,
-      `This ends the connection for good. You have ${left} of ${data.unmatch_policy.limit} unmatches left in any ${data.unmatch_policy.window_hours} hours. A new introduction will take their place when someone fits.`,
+      `This ends the connection for good. You have ${left} of ${data.unmatch_policy.limit} unmatches left in any ${data.unmatch_policy.window_hours} hours.${data.next_drop_at ? ` Your next introductions arrive ${dropLabel(data.next_drop_at)}.` : ''}`,
       'Unmatch', true);
     if (!ok) return;
     const result = await api.unmatch(person.id);
@@ -122,6 +123,12 @@ export default function MatchDetail() {
           </Body>
         </>
       )}
+
+      {match.expires_at ? (
+        <Body muted style={{ fontSize: 13, textAlign: 'center', marginTop: space(3) }}>
+          {fadeNote(match.expires_at, match.expires_reason, person.name)}
+        </Body>
+      ) : null}
 
       <View style={styles.actions}>
         <Row style={{ gap: space(3) }}>

@@ -36,6 +36,18 @@ class Settings(BaseSettings):
     s3_secret_access_key: str | None = None
     photo_url_seconds: int = 3600        # How long a signed photo link works.
 
+    # Weekly introduction drops: the day (Monday 0 ... Sunday 6) and local hour in each city.
+    drop_weekday: int = 6
+    drop_hour: int = 19
+    # An introduction fades if it isn't mutual within pending_days, or if nobody says
+    # hello within hello_days of it becoming mutual.
+    pending_days: int = 5
+    hello_days: int = 4
+    # Run drops, expiry and reminders inside the API process every jobs_interval_seconds.
+    # Alternatively run `python -m app.jobs` from an external scheduler.
+    run_jobs: bool = False
+    jobs_interval_seconds: int = 300
+
     # Push notifications through Expo. Off by default so development never sends real pushes.
     push_enabled: bool = False
     # Optional: with "enhanced push security" on in the Expo project, pushes need this token.
