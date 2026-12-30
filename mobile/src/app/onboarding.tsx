@@ -1,29 +1,53 @@
 /**
- * Building (or editing) a profile: about you, who you'd like to meet, your
- * personality, the 15-question quiz for long-term seekers, then a review.
- * New profiles save a draft at every step; edits are saved only when submitted,
- * so a finished profile never drops out of matching half-way through an edit.
+ * Building (or editing) a profile, one decision per screen.
+ *
+ * The API saves progress by part (about, preferences, personality, quiz, review);
+ * each part is split into small screens here. New profiles save a draft whenever a
+ * part is finished; edits are saved only at the end, so a finished profile never
+ * drops out of matching half-way through an edit.
  */
 
+import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
-  Avatar, AVATARS, Body, Button, Card, Chip, ErrorText, Eyebrow, Field, FieldLabel, Heading, Loading, Row, Screen, Title,
+  Avatar, AVATARS, Body, Button, Card, Chip, ChoiceCard, ErrorText, Field, IconButton, Loading, Pill, Portrait, Progress, Row, Screen,
+  Stepper, Title,
 } from '../components/ui';
 import { ApiError, api } from '../lib/api';
 import { confirm, notify } from '../lib/confirm';
+import { choosePhoto } from '../lib/photos';
 import { useSession } from '../lib/session';
-import { colors, fonts, radius, space } from '../lib/theme';
+import { colors, fonts, space, type } from '../lib/theme';
 import type { Profile, Step } from '../lib/types';
 
-const FIELD_STEP: Record<string, Step> = {
-  name: 'about', age: 'about', pronouns: 'about', gender: 'about', identity_text: 'about', city: 'about',
-  role: 'about', company: 'about', photo: 'about',
-  intention: 'preferences', preferred_genders: 'preferences', age_min: 'preferences', age_max: 'preferences',
-  interests: 'personality', avatar: 'personality', prompt: 'personality', building_toward: 'personality',
-  answers: 'quiz',
+type Page =
+  | 'name' | 'identity' | 'city' | 'photo'
+  | 'intention' | 'who'
+  | 'interests' | 'prompt'
+  | 'quizIntro' | 'question'
+  | 'review';
+
+const SCREENS: Record<Exclude<Step, 'matches'>, Page[]> = {
+  about: ['name', 'identity', 'city', 'photo'],
+  preferences: ['intention', 'who'],
+  personality: ['interests', 'prompt'],
+  quiz: ['quizIntro', 'question'],
+  review: ['review'],
+};
+// Where each field is asked, so a server error takes people straight to it.
+const FIELD_SCREEN: Record<string, Page> = {
+  name: 'name', age: 'name', gender: 'identity', identity_text: 'identity', pronouns: 'identity',
+  city: 'city', role: 'city', company: 'city', avatar: 'photo', photo: 'photo',
+  intention: 'intention', preferred_genders: 'who', age_min: 'who', age_max: 'who',
+  interests: 'interests', prompt: 'prompt', building_toward: 'prompt', answers: 'question',
+};
+const INTENTION_NOTES: Record<string, string> = {
+  'Long-term relationship': 'A committed partner. Includes 15 quick questions, about 3 minutes.',
+  'Exploring connections': 'Open to where things go, without pressure.',
+  'Casual dating': 'Good company and fun dates, nothing serious for now.',
 };
 const LETTERS = ['A', 'B', 'C', 'D'];
 
@@ -32,18 +56,15 @@ export default function Onboarding() {
   const { edit } = useLocalSearchParams<{ edit?: string }>();
   const editing = edit === '1' || me?.profile.status === 'complete';
   const [profile, setProfile] = useState<Profile | null>(me ? { ...me.profile } : null);
-  const [step, setStep] = useState<Step>(editing ? 'about' : (me?.step && me.step !== 'matches' ? me.step : 'about'));
+  const savedStep = !editing && me?.step && me.step !== 'matches' ? me.step : 'about';
+  const [step, setStep] = useState<Exclude<Step, 'matches'>>(savedStep);
+  const [screen, setScreen] = useState<Page>(savedStep === 'quiz' && (me?.question_index ?? 0) > 0 ? 'question' : SCREENS[savedStep][0]);
   const [question, setQuestion] = useState(editing ? 0 : me?.question_index ?? 0);
-  const [ages, setAges] = useState({
-    age: me?.profile.age ? String(me.profile.age) : '',
-    age_min: String(me?.profile.age_min ?? 18),
-    age_max: String(me?.profile.age_max ?? 99),
-  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
   const needsQuiz = profile?.intention === config?.quiz_intention;
-  const steps: Step[] = useMemo(
+  const steps = useMemo<Exclude<Step, 'matches'>[]>(
     () => (needsQuiz ? ['about', 'preferences', 'personality', 'quiz', 'review'] : ['about', 'preferences', 'personality', 'review']),
     [needsQuiz]);
 
@@ -55,30 +76,30 @@ export default function Onboarding() {
     if (list.includes(value)) set(key, list.filter((v) => v !== value));
     else if (list.length < max) set(key, [...list, value]);
   };
-  const withAges = (): Profile => ({
-    ...profile,
-    age: parseInt(ages.age, 10) || 0,
-    age_min: parseInt(ages.age_min, 10) || 0,
-    age_max: parseInt(ages.age_max, 10) || 0,
-  });
+  const questions = config.questions;
+  const answered = questions.filter((q) => profile.answers[String(q.id)]).length;
 
   function showErrors(e: unknown) {
     if (e instanceof ApiError && Object.keys(e.fields).length) {
       setErrors(e.fields);
-      const first = steps.find((s) => Object.keys(e.fields).some((f) => FIELD_STEP[f] === s));
-      if (first) setStep(first);
+      const target = Object.keys(e.fields).map((f) => FIELD_SCREEN[f]).find(Boolean);
+      if (target) {
+        const owner = (Object.keys(SCREENS) as (keyof typeof SCREENS)[]).find((s) => SCREENS[s].includes(target));
+        if (owner) setStep(owner);
+        setScreen(target);
+      }
     } else {
       notify('Not saved', e instanceof Error ? e.message : 'Please try again.');
     }
   }
 
-  async function go(next: Step, nextQuestion = 0) {
-    const current = withAges();
+  /** Move to another part. New profiles save a draft on the way. */
+  async function goToStep(next: Exclude<Step, 'matches'>, nextScreen: Page, nextQuestion = 0) {
     setErrors({});
     if (!editing) {
       setBusy(true);
       try {
-        const saved = await api.saveDraft(current, next, nextQuestion);
+        const saved = await api.saveDraft(profile!, next, nextQuestion);
         setMe(saved);
         setProfile({ ...saved.profile });
       } catch (e) {
@@ -86,10 +107,9 @@ export default function Onboarding() {
         return showErrors(e);
       }
       setBusy(false);
-    } else {
-      setProfile(current);
     }
     setStep(next);
+    setScreen(nextScreen);
     setQuestion(nextQuestion);
   }
 
@@ -97,11 +117,9 @@ export default function Onboarding() {
     setBusy(true);
     setErrors({});
     try {
-      const saved = await api.complete(withAges(), confirmTypeChange);
+      const saved = await api.complete(profile!, confirmTypeChange);
       setMe(saved);
-      if (saved.matches_refreshed) {
-        notify('Relationship type changed', 'Your introductions have been refreshed to match.');
-      }
+      if (saved.matches_refreshed) notify('Relationship type changed', 'Your introductions have been refreshed to match.');
       router.replace('/introductions');
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.message.startsWith('Please confirm the change')) {
@@ -117,202 +135,298 @@ export default function Onboarding() {
     }
   }
 
-  const index = steps.indexOf(step);
-  const back = index > 0 ? () => go(steps[index - 1], steps[index - 1] === 'quiz' ? config.questions.length - 1 : 0) : undefined;
-  const next = () => go(steps[index + 1]);
+  const stepIndex = steps.indexOf(step);
+  const inStep = SCREENS[step];
+  const screenIndex = inStep.indexOf(screen);
+  const fraction = screen === 'question' ? (1 + answered / questions.length) / 2 : (screenIndex + 1) / inStep.length;
+
+  function next() {
+    if (screen === 'question') {
+      if (question < questions.length - 1) return setQuestion(question + 1);
+    } else if (screenIndex < inStep.length - 1) {
+      setErrors({});
+      return setScreen(inStep[screenIndex + 1]);
+    }
+    const following = steps[stepIndex + 1];
+    if (following) goToStep(following, SCREENS[following][0]);
+  }
+
+  function back() {
+    if (screen === 'question' && question > 0) return setQuestion(question - 1);
+    if (screenIndex > 0) return setScreen(inStep[screenIndex - 1]);
+    const previous = steps[stepIndex - 1];
+    if (!previous) return editing ? router.back() : undefined;
+    const last = SCREENS[previous].at(-1)!;
+    goToStep(previous, last, previous === 'quiz' ? questions.length - 1 : 0);
+  }
+
+  // What must be filled in before Continue works. The API checks everything again.
+  const age = profile.age || 0;
+  const ready: Record<Page, boolean> = {
+    name: profile.name.trim().length > 0 && age >= 18 && age <= 99,
+    identity: !!profile.gender,
+    city: !!profile.city,
+    photo: true,
+    intention: !!profile.intention,
+    who: profile.preferred_genders.length > 0 && profile.age_min <= profile.age_max,
+    interests: profile.interests.length > 0,
+    prompt: profile.building_toward.trim().length > 0,
+    quizIntro: true,
+    question: !!profile.answers[String(questions[question]?.id)],
+    review: true,
+  };
+  const isFirst = stepIndex === 0 && screenIndex === 0;
+  const onLastQuestion = screen === 'question' && question === questions.length - 1;
+  const continueLabel = screen === 'review' ? (editing ? 'Save changes' : 'Launch my profile')
+    : screen === 'quizIntro' ? 'Start' : screen === 'photo' && !profile.photo ? 'Use my avatar for now' : 'Continue';
+
+  async function addPhoto() {
+    const form = await choosePhoto();
+    if (!form) return;
+    setBusy(true);
+    try {
+      const saved = await api.uploadPhoto(form);
+      setMe(saved);
+      setProfile({ ...profile!, photo: saved.profile.photo });
+    } catch (e) {
+      notify('Photo not saved', e instanceof ApiError ? e.message : 'Please try another photo.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const footer = (
+    <>
+      <Button kind="secondary" label="Back" onPress={back} disabled={isFirst && !editing || busy} style={{ flex: 1 }} />
+      <Button label={continueLabel} busy={busy} style={{ flex: 2 }}
+        disabled={!ready[screen] || (onLastQuestion && answered < questions.length)}
+        onPress={screen === 'review' ? () => submit() : next} />
+    </>
+  );
 
   return (
-    <Screen>
-      <Row style={{ justifyContent: 'space-between', marginBottom: space(4) }}>
-        <Eyebrow>{editing ? 'Edit profile' : `Step ${index + 1} of ${steps.length}`}</Eyebrow>
-        {editing && <Button kind="quiet" label="Cancel" onPress={() => router.back()} style={{ minHeight: 36 }} />}
-      </Row>
-      <View style={styles.progress}><View style={[styles.progressFill, { width: `${((index + 1) / steps.length) * 100}%` }]} /></View>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Screen footer={footer}>
+        <Row style={{ marginBottom: space(6), gap: space(2) }}>
+          <Progress parts={steps.length} current={stepIndex} fraction={fraction} />
+          {editing ? <IconButton icon="close" label="Cancel editing" onPress={() => router.back()} /> : null}
+        </Row>
 
-      {step === 'about' && (
-        <View>
-          <Title>Make it you.</Title>
-          <Body muted style={styles.lead}>Your name, age and city appear on your card.</Body>
-          <Field label="First name" value={profile.name} onChangeText={(v) => set('name', v)} maxLength={40} error={errors.name} autoComplete="given-name" />
-          <Field label="Age" value={ages.age} onChangeText={(v) => setAges({ ...ages, age: v.replace(/\D/g, '') })} keyboardType="number-pad" maxLength={2} error={errors.age} hint="You must be 18 or older." />
-          <FieldLabel>I am</FieldLabel>
-          <Row style={styles.wrap}>
-            {Object.entries(config.genders).map(([key, label]) => (
-              <Chip key={key} label={label} selected={profile.gender === key} onPress={() => set('gender', key)} />
-            ))}
-          </Row>
-          <ErrorText>{errors.gender}</ErrorText>
-          {profile.gender === 'another' && (
-            <Field label="How do you describe yourself? (optional)" value={profile.identity_text} onChangeText={(v) => set('identity_text', v)} maxLength={60} />
-          )}
-          <Field label="Pronouns (optional)" value={profile.pronouns} onChangeText={(v) => set('pronouns', v)} maxLength={40} placeholder="e.g. she / her" />
-          <FieldLabel>City</FieldLabel>
-          <Row style={styles.wrap}>
-            {config.cities.map((city) => <Chip key={city} label={city} selected={profile.city === city} onPress={() => set('city', city)} />)}
-          </Row>
-          <ErrorText>{errors.city}</ErrorText>
-          <Field label="What you do (optional)" value={profile.role} onChangeText={(v) => set('role', v)} maxLength={80} />
-          <Field label="Where (optional)" value={profile.company} onChangeText={(v) => set('company', v)} maxLength={80} />
-        </View>
-      )}
-
-      {step === 'preferences' && (
-        <View>
-          <Title>What are you looking for?</Title>
-          <Body muted style={styles.lead}>You’re only introduced to people with the same intention.</Body>
-          {config.intentions.map((intention) => (
-            <Pressable key={intention} accessibilityRole="radio" accessibilityState={{ selected: profile.intention === intention }}
-              onPress={() => set('intention', intention)} style={[styles.option, profile.intention === intention && styles.optionOn]}>
-              <Text style={[styles.optionTitle, profile.intention === intention && { color: colors.paper }]}>{intention}</Text>
-              {intention === config.quiz_intention && (
-                <Text style={[styles.optionNote, profile.intention === intention && { color: colors.lilac }]}>Includes a 15-question compatibility quiz</Text>
-              )}
-            </Pressable>
-          ))}
-          <ErrorText>{errors.intention}</ErrorText>
-          <FieldLabel>I’d like to meet</FieldLabel>
-          <Row style={styles.wrap}>
-            {Object.entries(config.preferences).map(([key, label]) => (
-              <Chip key={key} label={label} selected={profile.preferred_genders.includes(key)} onPress={() => toggle('preferred_genders', key, 4)} />
-            ))}
-          </Row>
-          <ErrorText>{errors.preferred_genders}</ErrorText>
-          <Row style={{ marginTop: space(4), alignItems: 'flex-start' }}>
-            <View style={{ flex: 1 }}><Field label="Youngest" value={ages.age_min} keyboardType="number-pad" maxLength={2} onChangeText={(v) => setAges({ ...ages, age_min: v.replace(/\D/g, '') })} error={errors.age_min} /></View>
-            <View style={{ flex: 1 }}><Field label="Oldest" value={ages.age_max} keyboardType="number-pad" maxLength={2} onChangeText={(v) => setAges({ ...ages, age_max: v.replace(/\D/g, '') })} error={errors.age_max} /></View>
-          </Row>
-        </View>
-      )}
-
-      {step === 'personality' && (
-        <View>
-          <Title>A little more about you.</Title>
-          <FieldLabel>Up to three interests</FieldLabel>
-          <Row style={styles.wrap}>
-            {config.interests.map((interest) => (
-              <Chip key={interest} label={interest} selected={profile.interests.includes(interest)} onPress={() => toggle('interests', interest, 3)} />
-            ))}
-          </Row>
-          <ErrorText>{errors.interests}</ErrorText>
-          <FieldLabel>Avatar</FieldLabel>
-          <Row style={[styles.wrap, { marginBottom: space(1) }]}>
-            {config.avatars.filter((a) => AVATARS[a]).map((avatar) => (
-              <Pressable key={avatar} accessibilityRole="radio" accessibilityLabel={`${avatar} avatar`} accessibilityState={{ selected: profile.avatar === avatar }}
-                onPress={() => set('avatar', avatar)} style={[styles.avatarPick, profile.avatar === avatar && styles.avatarPickOn]}>
-                <Avatar person={{ avatar, photo: '', name: avatar }} size={52} />
-              </Pressable>
-            ))}
-          </Row>
-          <Body muted style={{ fontSize: 13, marginBottom: space(4) }}>You can add a photo from the You tab once your profile is ready.</Body>
-          <FieldLabel>Your prompt</FieldLabel>
-          <Row style={styles.wrap}>
-            {Object.entries(config.prompts).map(([key, label]) => (
-              <Chip key={key} label={label} selected={profile.prompt === key} onPress={() => set('prompt', key)} />
-            ))}
-          </Row>
-          <Field label={config.prompts[profile.prompt] ?? 'Your answer'} value={profile.building_toward} onChangeText={(v) => set('building_toward', v)}
-            maxLength={240} multiline error={errors.building_toward} hint={`${profile.building_toward.length}/240`} />
-        </View>
-      )}
-
-      {step === 'quiz' && (() => {
-        const q = config.questions[question];
-        const chosen = profile.answers[String(q.id)];
-        const choose = (option: number) => {
-          const answers = { ...profile.answers, [String(q.id)]: option };
-          setProfile({ ...profile, answers });
-          const nextQuestion = Math.min(question + 1, config.questions.length - 1);
-          if (!editing) api.saveDraft({ ...withAges(), answers }, 'quiz', nextQuestion).then(setMe).catch(() => undefined);
-          if (question < config.questions.length - 1) setTimeout(() => setQuestion(nextQuestion), 180);
-        };
-        const answered = Object.keys(profile.answers).filter((id) => config.questions.some((x) => String(x.id) === id)).length;
-        return (
+        {screen === 'name' && (
           <View>
-            <Eyebrow>{q.chapter} · Question {question + 1} of {config.questions.length}</Eyebrow>
-            <View style={styles.quizTrack} accessibilityLabel={`${answered} of ${config.questions.length} answered`}>
-              <View style={[styles.quizFill, { width: `${(answered / config.questions.length) * 100}%` }]} />
-              <Text style={[styles.heart, { left: `${(answered / config.questions.length) * 92}%` }]}>♥</Text>
-            </View>
-            <Heading style={{ fontSize: 24, lineHeight: 30, marginVertical: space(4) }}>{q.text}</Heading>
-            {q.options.map((option, i) => (
-              <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: chosen === i + 1 }}
-                onPress={() => choose(i + 1)} style={[styles.answer, chosen === i + 1 && styles.optionOn]}>
-                <Text style={[styles.letter, chosen === i + 1 && { backgroundColor: colors.pink, color: colors.brandDeep }]}>{LETTERS[i]}</Text>
-                <Text style={[styles.answerText, chosen === i + 1 && { color: colors.paper }]}>{option}</Text>
-              </Pressable>
-            ))}
-            <ErrorText>{errors.answers}</ErrorText>
-            <Row style={{ justifyContent: 'space-between', marginTop: space(2) }}>
-              <Button kind="quiet" label="Previous question" disabled={question === 0} onPress={() => setQuestion(question - 1)} />
-              {question < config.questions.length - 1 && chosen
-                ? <Button kind="quiet" label="Next question" onPress={() => setQuestion(question + 1)} />
-                : null}
-            </Row>
-            {answered < config.questions.length && (
-              <Body muted style={{ fontSize: 13, marginTop: space(2) }}>Answer all {config.questions.length} to continue. There are no wrong answers.</Body>
-            )}
+            <Title>{editing ? 'Your basics' : 'First, what should we call you?'}</Title>
+            <Body muted style={styles.lead}>Your first name and age show on your profile.</Body>
+            <Field label="First name" value={profile.name} onChangeText={(v) => set('name', v)} maxLength={40}
+              error={errors.name} autoComplete="given-name" textContentType="givenName" autoFocus={!editing} returnKeyType="next" />
+            <Field label="Age" value={profile.age ? String(profile.age) : ''} keyboardType="number-pad" maxLength={2}
+              onChangeText={(v) => set('age', parseInt(v.replace(/\D/g, ''), 10) || 0)} error={errors.age}
+              hint={profile.age > 0 && profile.age < 18 ? 'HardLaunch is for people 18 and over.' : 'You must be 18 or older.'} />
           </View>
-        );
-      })()}
+        )}
 
-      {step === 'review' && (
-        <View>
-          <Title>Ready to launch?</Title>
-          <Body muted style={styles.lead}>This is how your card looks to an introduction.</Body>
-          <Card>
-            <Row>
-              <Avatar person={profile} size={72} />
-              <View style={{ flex: 1 }}>
-                <Heading>{profile.name || 'Your name'}, {ages.age || '–'}</Heading>
-                <Body muted>{[profile.pronouns, profile.city].filter(Boolean).join(' · ')}</Body>
-              </View>
-            </Row>
-            {[profile.role, profile.company].some(Boolean) && <Body style={{ marginTop: space(3) }}>{[profile.role, profile.company].filter(Boolean).join(' · ')}</Body>}
-            {profile.building_toward ? (
-              <View style={{ marginTop: space(3) }}>
-                <Eyebrow>{config.prompts[profile.prompt]}</Eyebrow>
-                <Body>{profile.building_toward}</Body>
-              </View>
-            ) : null}
-            <Row style={[styles.wrap, { marginTop: space(3) }]}>
-              {profile.interests.map((i) => <Text key={i} style={styles.tag}>{i}</Text>)}
-            </Row>
-          </Card>
-          <Body muted style={{ marginBottom: space(4) }}>Looking for: {profile.intention || '–'}</Body>
-          {Object.keys(errors).length > 0 && <ErrorText>{Object.values(errors)[0]}</ErrorText>}
-          <Button label={editing ? 'Save changes' : 'Launch my profile'} busy={busy} onPress={() => submit()} />
-        </View>
-      )}
+        {screen === 'identity' && (
+          <View>
+            <Title>How do you identify?</Title>
+            <Body muted style={styles.lead}>This decides who you can be introduced to.</Body>
+            {Object.entries(config.genders).map(([key, label]) => (
+              <ChoiceCard key={key} title={label} selected={profile.gender === key} onPress={() => set('gender', key)} />
+            ))}
+            <ErrorText>{errors.gender}</ErrorText>
+            {profile.gender === 'another' && (
+              <Field label="How do you describe yourself? (optional)" value={profile.identity_text}
+                onChangeText={(v) => set('identity_text', v)} maxLength={60} />
+            )}
+            <Field label="Pronouns (optional)" value={profile.pronouns} onChangeText={(v) => set('pronouns', v)} maxLength={40} placeholder="e.g. she / her" />
+          </View>
+        )}
 
-      {step !== 'review' && (
-        <View style={styles.nav}>
-          {back ? <Button kind="secondary" label="Back" onPress={back} style={{ flex: 1 }} /> : <View style={{ flex: 1 }} />}
-          <Button label="Continue" busy={busy} onPress={next} style={{ flex: 2 }}
-            disabled={step === 'quiz' && config.questions.some((q) => !profile.answers[String(q.id)])} />
-        </View>
-      )}
-      {step === 'review' && back && <Button kind="quiet" label="Back" onPress={back} style={{ marginTop: space(2) }} />}
-    </Screen>
+        {screen === 'city' && (
+          <View>
+            <Title>Where are you based?</Title>
+            <Body muted style={styles.lead}>Introductions are only with people in your city.</Body>
+            <View style={styles.wrap}>
+              {config.cities.map((city) => (
+                <Chip key={city} label={city} selected={profile.city === city} onPress={() => set('city', city)} />
+              ))}
+            </View>
+            <ErrorText>{errors.city}</ErrorText>
+            <Text style={styles.section}>Work (optional)</Text>
+            <Field label="What you do" value={profile.role} onChangeText={(v) => set('role', v)} maxLength={80} placeholder="e.g. Nurse" />
+            <Field label="Where" value={profile.company} onChangeText={(v) => set('company', v)} maxLength={80} />
+          </View>
+        )}
+
+        {screen === 'photo' && (
+          <View>
+            <Title>Add a photo of you</Title>
+            <Body muted style={styles.lead}>People are far more likely to say yes to a clear photo of a face. Location details are removed.</Body>
+            <Pressable accessibilityRole="button" accessibilityLabel={profile.photo ? 'Change photo' : 'Choose a photo'} onPress={addPhoto}>
+              <Portrait person={profile} height={240}>
+                <Pill label={profile.photo ? 'Change photo' : 'Choose a photo'} icon="camera" tone="dark" style={styles.photoPill} />
+              </Portrait>
+            </Pressable>
+            <Text style={styles.section}>{profile.photo ? 'Avatar (shown if you remove your photo)' : 'Or pick an avatar for now'}</Text>
+            <View style={styles.wrap}>
+              {config.avatars.filter((a) => AVATARS[a]).map((avatar) => (
+                <Pressable key={avatar} accessibilityRole="radio" accessibilityLabel={`${avatar} avatar`} accessibilityState={{ selected: profile.avatar === avatar }}
+                  onPress={() => set('avatar', avatar)} style={[styles.avatarPick, profile.avatar === avatar && styles.avatarPickOn]}>
+                  <Avatar person={{ avatar, photo: '', name: avatar }} size={52} />
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {screen === 'intention' && (
+          <View>
+            <Title>What are you looking for?</Title>
+            <Body muted style={styles.lead}>You’re only introduced to people looking for the same thing.</Body>
+            {config.intentions.map((intention) => (
+              <ChoiceCard key={intention} title={intention} description={INTENTION_NOTES[intention]}
+                selected={profile.intention === intention} onPress={() => set('intention', intention)} />
+            ))}
+            <ErrorText>{errors.intention}</ErrorText>
+          </View>
+        )}
+
+        {screen === 'who' && (
+          <View>
+            <Title>Who would you like to meet?</Title>
+            <Body muted style={styles.lead}>Pick everyone you’re open to. We never widen this to fill your week.</Body>
+            <View style={styles.wrap}>
+              {Object.entries(config.preferences).map(([key, label]) => (
+                <Chip key={key} label={label} selected={profile.preferred_genders.includes(key)} onPress={() => toggle('preferred_genders', key, 4)} />
+              ))}
+            </View>
+            <ErrorText>{errors.preferred_genders}</ErrorText>
+            <Text style={styles.section}>Aged between</Text>
+            <Row style={{ alignItems: 'stretch' }}>
+              <Stepper label="Youngest" value={profile.age_min} min={18} max={Math.min(99, profile.age_max)} onChange={(v) => set('age_min', v)} />
+              <Stepper label="Oldest" value={profile.age_max} min={Math.max(18, profile.age_min)} max={99} onChange={(v) => set('age_max', v)} />
+            </Row>
+            <ErrorText>{errors.age_min || errors.age_max}</ErrorText>
+          </View>
+        )}
+
+        {screen === 'interests' && (
+          <View>
+            <Title>What do you love doing?</Title>
+            <Body muted style={styles.lead}>Pick up to three. Shared ones become conversation starters.</Body>
+            <Text style={styles.counter}>{profile.interests.length} of 3 chosen</Text>
+            <View style={styles.wrap}>
+              {config.interests.map((interest) => (
+                <Chip key={interest} label={interest} selected={profile.interests.includes(interest)}
+                  disabled={profile.interests.length >= 3 && !profile.interests.includes(interest)}
+                  onPress={() => toggle('interests', interest, 3)} />
+              ))}
+            </View>
+            <ErrorText>{errors.interests}</ErrorText>
+          </View>
+        )}
+
+        {screen === 'prompt' && (
+          <View>
+            <Title>In your own words</Title>
+            <Body muted style={styles.lead}>Pick a prompt and answer it. This is the first thing people read.</Body>
+            {Object.entries(config.prompts).map(([key, label]) => (
+              <ChoiceCard key={key} title={label} selected={profile.prompt === key} onPress={() => set('prompt', key)} />
+            ))}
+            <Field label={config.prompts[profile.prompt] ?? 'Your answer'} value={profile.building_toward}
+              onChangeText={(v) => set('building_toward', v)} maxLength={240} multiline error={errors.building_toward}
+              placeholder="A sentence or two is plenty" hint={`${profile.building_toward.length} of 240 characters`} />
+          </View>
+        )}
+
+        {screen === 'quizIntro' && (
+          <View>
+            <Title>15 quick questions</Title>
+            <Body muted style={styles.lead}>About 3 minutes. They help us explain why two people might click.</Body>
+            {[
+              ['time-outline', 'Your progress saves after every answer'],
+              ['happy-outline', 'There are no right or wrong answers'],
+              ['lock-closed-outline', 'Your answers are never shown on your profile'],
+            ].map(([icon, text]) => (
+              <Row key={text} style={{ marginBottom: space(4) }}>
+                <View style={styles.bullet}><Ionicons name={icon as 'time-outline'} size={22} color={colors.brand2} /></View>
+                <Body style={{ flex: 1 }}>{text}</Body>
+              </Row>
+            ))}
+          </View>
+        )}
+
+        {screen === 'question' && (() => {
+          const q = questions[question];
+          const chosen = profile.answers[String(q.id)];
+          const choose = (option: number) => {
+            const answers = { ...profile.answers, [String(q.id)]: option };
+            setProfile({ ...profile, answers });
+            const nextQuestion = Math.min(question + 1, questions.length - 1);
+            if (!editing) api.saveDraft({ ...profile, answers }, 'quiz', nextQuestion).then(setMe).catch(() => undefined);
+            if (question < questions.length - 1) setTimeout(() => setQuestion(nextQuestion), 220);
+          };
+          return (
+            <View>
+              <Text style={styles.counter}>{q.chapter} · {question + 1} of {questions.length}</Text>
+              <Text accessibilityRole="header" style={styles.question}>{q.text}</Text>
+              {q.options.map((option, i) => (
+                <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: chosen === i + 1, checked: chosen === i + 1 }}
+                  onPress={() => choose(i + 1)} style={({ pressed }) => [styles.answer, chosen === i + 1 && styles.answerOn, pressed && { opacity: 0.85 }]}>
+                  <Text style={[styles.letter, chosen === i + 1 && styles.letterOn]}>{LETTERS[i]}</Text>
+                  <Text style={styles.answerText}>{option}</Text>
+                </Pressable>
+              ))}
+              <ErrorText>{errors.answers}</ErrorText>
+            </View>
+          );
+        })()}
+
+        {screen === 'review' && (
+          <View>
+            <Title>{editing ? 'Check your changes' : 'Ready to launch?'}</Title>
+            <Body muted style={styles.lead}>This is how you’ll appear to an introduction.</Body>
+            <Card style={{ padding: 0, overflow: 'hidden' }}>
+              <Portrait person={profile} height={200} radius={0} />
+              <View style={{ padding: space(5) }}>
+                <Text style={styles.name}>{profile.name || 'Your name'}, {profile.age || '–'}</Text>
+                <Body muted>{[profile.pronouns, profile.city, profile.role].filter(Boolean).join(' · ')}</Body>
+                {profile.building_toward ? (
+                  <View style={{ marginTop: space(4) }}>
+                    <Text style={styles.prompt}>{config.prompts[profile.prompt]}</Text>
+                    <Body>{profile.building_toward}</Body>
+                  </View>
+                ) : null}
+                <View style={[styles.wrap, { marginTop: space(4), marginBottom: 0 }]}>
+                  {profile.interests.map((i) => <Pill key={i} label={i} />)}
+                </View>
+              </View>
+            </Card>
+            <Body muted>Looking for: <Text style={{ fontWeight: '700', color: colors.ink }}>{profile.intention || '–'}</Text></Body>
+            {!editing && (
+              <Body muted style={{ marginTop: space(3) }}>Your first introductions arrive as soon as you launch. After that, new ones come once a week.</Body>
+            )}
+            {Object.keys(errors).length > 0 && <ErrorText>{Object.values(errors)[0]}</ErrorText>}
+          </View>
+        )}
+      </Screen>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   lead: { marginBottom: space(6) },
-  wrap: { flexWrap: 'wrap', gap: space(2), marginBottom: space(3) },
-  progress: { height: 6, borderRadius: 3, backgroundColor: colors.line, marginBottom: space(6), overflow: 'hidden' },
-  progressFill: { height: 6, backgroundColor: colors.pinkMid },
-  option: { borderRadius: 18, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.paper, padding: space(4), marginBottom: space(3) },
-  optionOn: { backgroundColor: colors.brand, borderColor: colors.brand },
-  optionTitle: { fontFamily: fonts.display, fontSize: 18, color: colors.ink },
-  optionNote: { fontFamily: fonts.body, fontSize: 14, color: colors.muted, marginTop: 2 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginBottom: space(3) },
+  section: { ...type.label, color: colors.muted, textTransform: 'uppercase', marginTop: space(5), marginBottom: space(3) },
+  counter: { ...type.label, color: colors.accentText, marginBottom: space(3) },
+  photoPill: { position: 'absolute', bottom: space(4), alignSelf: 'center' },
   avatarPick: { borderRadius: 32, padding: 3, borderWidth: 2.5, borderColor: 'transparent' },
-  avatarPickOn: { borderColor: colors.pinkMid },
-  quizTrack: { height: 10, borderRadius: 5, backgroundColor: colors.line, marginTop: space(2), marginBottom: space(2) },
-  quizFill: { height: 10, borderRadius: 5, backgroundColor: colors.pink },
-  heart: { position: 'absolute', top: -9, fontSize: 22, color: colors.pinkDeep },
-  answer: { flexDirection: 'row', alignItems: 'center', gap: space(3), borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.paper, paddingVertical: space(3), paddingHorizontal: space(3), marginBottom: space(3), minHeight: 56 },
+  avatarPickOn: { borderColor: colors.brand2 },
+  question: { ...type.title, fontSize: 24, lineHeight: 31, color: colors.ink, marginBottom: space(6) },
+  answer: { flexDirection: 'row', alignItems: 'center', gap: space(3), borderRadius: 16, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.paper, padding: space(4), marginBottom: space(3), minHeight: 60 },
+  answerOn: { borderColor: colors.brand2, backgroundColor: '#F7F4FF' },
   letter: { width: 32, height: 32, borderRadius: 16, textAlign: 'center', lineHeight: 32, overflow: 'hidden', backgroundColor: colors.lilac, color: colors.brand, fontFamily: fonts.body, fontWeight: '700' },
-  answerText: { flex: 1, fontFamily: fonts.body, fontSize: 16, color: colors.ink },
-  tag: { fontFamily: fonts.body, fontSize: 14, color: colors.brand, backgroundColor: colors.lilac, borderRadius: radius.pill, paddingHorizontal: space(3), paddingVertical: space(1), overflow: 'hidden' },
-  nav: { flexDirection: 'row', gap: space(3), marginTop: space(6) },
+  letterOn: { backgroundColor: colors.brand2, color: colors.paper },
+  answerText: { ...type.body, flex: 1, color: colors.ink },
+  bullet: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.lilac, alignItems: 'center', justifyContent: 'center' },
+  name: { ...type.title, fontSize: 26, color: colors.ink },
+  prompt: { ...type.label, color: colors.accentText, textTransform: 'uppercase', marginBottom: space(1) },
 });

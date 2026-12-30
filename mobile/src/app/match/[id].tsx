@@ -1,15 +1,24 @@
+/**
+ * One introduction. Faces and reasons first; the decision ("I'd like to meet")
+ * stays at the bottom of the screen within thumb reach; ending or reporting sits
+ * in the ⋯ menu, one tap away but never in the way.
+ */
+
+import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Avatar, Body, Button, Card, ErrorText, Eyebrow, Heading, Loading, Row, Screen, VerifiedBadge } from '../../components/ui';
+import {
+  ActionSheet, Body, Button, Card, ErrorText, Heading, IconButton, Loading, Pill, Portrait, Row, Screen, VerifiedBadge,
+} from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { confirm, notify } from '../../lib/confirm';
-import { useSession } from '../../lib/session';
-import { colors, fonts, radius, space } from '../../lib/theme';
-import type { MatchesView } from '../../lib/types';
 import { useLiveEvents } from '../../lib/realtime';
+import { useSession } from '../../lib/session';
+import { colors, space, type } from '../../lib/theme';
 import { dropLabel, fadeNote } from '../../lib/time';
+import type { MatchesView } from '../../lib/types';
 import { useLoad } from '../../lib/useLoad';
 
 export default function MatchDetail() {
@@ -18,6 +27,7 @@ export default function MatchDetail() {
   const { data, setData, error, reload } = useLoad(api.matches);
   useLiveEvents((event) => { if (event.type !== 'message') reload(); });
   const [busy, setBusy] = useState('');
+  const [menu, setMenu] = useState(false);
   const match = data?.matches.find((m) => m.profile.id === id);
 
   async function act(name: string, action: () => Promise<MatchesView | void>) {
@@ -32,18 +42,19 @@ export default function MatchDetail() {
     }
   }
 
-  if (error) return <Screen><ErrorText>{error}</ErrorText></Screen>;
+  if (error) return <Screen top={false}><ErrorText>{error}</ErrorText></Screen>;
   if (!data) return <Loading />;
   if (!match) {
     return (
-      <Screen>
+      <Screen top={false} footer={<Button label="Back to this week" onPress={() => router.replace('/introductions')} style={{ flex: 1 }} />}>
+        <Stack.Screen options={{ title: '' }} />
         <Heading>This introduction has ended</Heading>
-        <Body muted style={{ marginBottom: space(4) }}>It may have been unmatched or blocked.</Body>
-        <Button label="Back to introductions" onPress={() => router.replace('/introductions')} />
+        <Body muted>It may have faded, or one of you ended it.</Body>
       </Screen>
     );
   }
   const person = match.profile;
+  const policy = data.unmatch_policy;
 
   const openChat = () => act('chat', async () => {
     const chat = await api.startConversation(person.id);
@@ -51,10 +62,10 @@ export default function MatchDetail() {
   });
 
   const unmatch = () => act('unmatch', async () => {
-    const left = data.unmatch_policy.remaining;
-    const ok = await confirm(`Unmatch ${person.name}?`,
-      `This ends the connection for good. You have ${left} of ${data.unmatch_policy.limit} unmatches left in any ${data.unmatch_policy.window_hours} hours.${data.next_drop_at ? ` Your next introductions arrive ${dropLabel(data.next_drop_at)}.` : ''}`,
-      'Unmatch', true);
+    const ok = await confirm(`End your introduction to ${person.name}?`,
+      `This ends it for good and uses one of your ${policy.limit} unmatches (${policy.remaining} left in any ${policy.window_hours} hours).`
+        + (data.next_drop_at ? ` The place refills ${dropLabel(data.next_drop_at)}.` : ''),
+      'End introduction', true);
     if (!ok) return;
     const result = await api.unmatch(person.id);
     router.back();
@@ -70,85 +81,123 @@ export default function MatchDetail() {
     return result;
   });
 
+  const footer = match.meet_status === 'mutual'
+    ? <Button label={`Message ${person.name}`} busy={busy === 'chat'} onPress={openChat} style={{ flex: 1 }} />
+    : match.meet_status === 'waiting'
+      ? (
+        <View style={styles.waiting} accessible accessibilityLiveRegion="polite">
+          <Ionicons name="checkmark-circle" size={22} color={colors.brand2} />
+          <Body style={{ flex: 1, ...type.small }}>You said you’d like to meet. Chat opens if {person.name} says yes too.</Body>
+        </View>
+      )
+      : <Button label="I’d like to meet" busy={busy === 'meet'} onPress={() => act('meet', () => api.meet(person.id))} style={{ flex: 1 }} />;
+
   return (
-    <Screen>
-      <Stack.Screen options={{ title: person.name }} />
-      <View style={{ alignItems: 'center', marginBottom: space(5) }}>
-        <Avatar person={person} size={132} />
-        <Row style={{ marginTop: space(4), alignItems: 'center', gap: 0 }}>
-          <Heading style={{ fontSize: 30, lineHeight: 34, marginBottom: 0 }}>{person.name}, {person.age}</Heading>
-          {person.verified ? <VerifiedBadge size={24} /> : null}
+    <Screen top={false} footer={footer}>
+      <Stack.Screen options={{
+        title: person.name,
+        headerRight: () => <IconButton icon="ellipsis-horizontal" label={`More options for ${person.name}`} onPress={() => setMenu(true)} />,
+      }} />
+
+      <Portrait person={person} height={300} />
+
+      <View style={styles.header}>
+        <Row style={{ gap: 0 }}>
+          <Text style={styles.name} accessibilityRole="header">{person.name}, {person.age}</Text>
+          {person.verified ? <VerifiedBadge size={22} /> : null}
         </Row>
         <Body muted>{[person.pronouns, person.city].filter(Boolean).join(' · ')}</Body>
-        {[person.role, person.company].some(Boolean) && <Body>{[person.role, person.company].filter(Boolean).join(' · ')}</Body>}
-        <Text style={styles.label}>{match.score !== null ? `${match.score_label} · ${match.score}/100` : match.score_label}</Text>
+        {[person.role, person.company].some(Boolean) && (
+          <Row style={{ gap: space(1), marginTop: space(1) }}>
+            <Ionicons name="briefcase-outline" size={16} color={colors.muted} />
+            <Body muted style={type.small}>{[person.role, person.company].filter(Boolean).join(' at ')}</Body>
+          </Row>
+        )}
       </View>
+
+      {match.expires_at ? (
+        <Row style={styles.fade}>
+          <Ionicons name="time-outline" size={18} color={colors.accentText} />
+          <Body style={{ flex: 1, ...type.small }}>{fadeNote(match.expires_at, match.expires_reason, person.name)}</Body>
+        </Row>
+      ) : null}
+
+      {match.meet_status === 'not_yet' && (
+        <Body muted style={[type.small, { marginBottom: space(4) }]}>{person.name} only finds out you said yes if they say yes too.</Body>
+      )}
+
+      <Card>
+        <Row style={{ justifyContent: 'space-between', marginBottom: space(3) }}>
+          <Text style={styles.section}>Why you were introduced</Text>
+          {match.score !== null ? <Pill label={`${match.score}/100`} /> : null}
+        </Row>
+        <Heading>{match.score_label}</Heading>
+        {match.reasons.map((reason) => (
+          <View key={reason.title} style={styles.reason}>
+            <Ionicons name="sparkles" size={16} color={colors.brand2} style={{ marginTop: 4 }} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.reasonTitle}>{reason.title}</Text>
+              <Body muted>{reason.text}</Body>
+            </View>
+          </View>
+        ))}
+        <View style={styles.reason}>
+          <Ionicons name="compass-outline" size={16} color={colors.accentText} style={{ marginTop: 4 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.reasonTitle}>{match.explore.title}</Text>
+            <Body muted>{match.explore.text}</Body>
+          </View>
+        </View>
+      </Card>
 
       {person.building_toward ? (
         <Card>
-          <Eyebrow>{config?.prompts[person.prompt] ?? 'In their words'}</Eyebrow>
-          <Body>{person.building_toward}</Body>
+          <Text style={styles.section}>{config?.prompts[person.prompt] ?? 'In their words'}</Text>
+          <Text style={styles.quote}>{person.building_toward}</Text>
         </Card>
       ) : null}
 
-      <Card>
-        <Eyebrow>Why you were introduced</Eyebrow>
-        {match.reasons.map((reason) => (
-          <View key={reason.title} style={{ marginBottom: space(3) }}>
-            <Text style={styles.reasonTitle}>{reason.title}</Text>
-            <Body>{reason.text}</Body>
+      {person.interests.length > 0 && (
+        <Card>
+          <Text style={styles.section}>Interests</Text>
+          <View style={styles.wrap}>
+            {person.interests.map((interest) => (
+              <Pill key={interest} label={match.shared_interests.includes(interest) ? `${interest} · shared` : interest}
+                tone={match.shared_interests.includes(interest) ? 'pink' : 'brand'}
+                icon={match.shared_interests.includes(interest) ? 'heart' : undefined} />
+            ))}
           </View>
-        ))}
-        <Text style={styles.reasonTitle}>{match.explore.title}</Text>
-        <Body>{match.explore.text}</Body>
-      </Card>
+        </Card>
+      )}
 
       <View style={styles.icebreaker}>
-        <Text style={styles.iceTitle}>Icebreaker</Text>
+        <Text style={[styles.section, { color: colors.accentText }]}>Conversation starter</Text>
         <Body>{match.icebreaker}</Body>
       </View>
 
-      {match.meet_status === 'mutual' ? (
-        <Button label={`Message ${person.name}`} busy={busy === 'chat'} onPress={openChat} />
-      ) : match.meet_status === 'waiting' ? (
-        <Card style={{ backgroundColor: colors.lilac, borderColor: colors.lilac }}>
-          <Body style={{ fontWeight: '700' }}>You said you’d like to meet.</Body>
-          <Body muted>Chat opens if {person.name} says yes too. Your answer stays private until then.</Body>
-        </Card>
-      ) : (
-        <>
-          <Button label="I'd like to meet" busy={busy === 'meet'} onPress={() => act('meet', () => api.meet(person.id))} />
-          <Body muted style={{ fontSize: 13, textAlign: 'center', marginTop: space(2) }}>
-            {person.name} only finds out if they say yes too.
-          </Body>
-        </>
-      )}
-
-      {match.expires_at ? (
-        <Body muted style={{ fontSize: 13, textAlign: 'center', marginTop: space(3) }}>
-          {fadeNote(match.expires_at, match.expires_reason, person.name)}
-        </Body>
-      ) : null}
-
-      <View style={styles.actions}>
-        <Row style={{ gap: space(3) }}>
-          <Button kind="secondary" label="Unmatch" busy={busy === 'unmatch'} onPress={unmatch} style={{ flex: 1 }}
-            disabled={data.unmatch_policy.remaining === 0} />
-          <Button kind="danger" label="Block" busy={busy === 'block'} onPress={block} style={{ flex: 1 }} />
-        </Row>
-        <Button kind="quiet" label="Report" onPress={() => router.push({ pathname: '/report/[id]', params: { id: person.id, name: person.name } })} />
-        {data.unmatch_policy.remaining === 0 && (
-          <Body muted style={{ fontSize: 13, textAlign: 'center' }}>You’ve used your unmatches for now. Real connections take time.</Body>
-        )}
-      </View>
+      <ActionSheet visible={menu} onClose={() => setMenu(false)} title={person.name} actions={[
+        ...(policy.remaining > 0
+          ? [{ label: 'End introduction', icon: 'close-circle-outline' as const, onPress: unmatch,
+              detail: `Uses an unmatch · ${policy.remaining} of ${policy.limit} left` }]
+          : [{ label: 'No unmatches left right now', icon: 'hourglass-outline' as const, onPress: () => undefined,
+              detail: 'Real connections take time. Blocking is always available.' }]),
+        { label: 'Block', icon: 'ban-outline', onPress: block, destructive: true, detail: 'They can no longer see or message you' },
+        { label: 'Report', icon: 'flag-outline', destructive: true, detail: 'Blocks them and tells our team',
+          onPress: () => router.push({ pathname: '/report/[id]', params: { id: person.id, name: person.name } }) },
+      ]} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  label: { marginTop: space(3), fontFamily: fonts.body, fontWeight: '700', fontSize: 14, color: colors.brand, backgroundColor: colors.lilac, borderRadius: radius.pill, paddingHorizontal: space(3), paddingVertical: space(1), overflow: 'hidden' },
-  reasonTitle: { fontFamily: fonts.display, fontSize: 17, color: colors.ink, marginBottom: 2 },
-  icebreaker: { backgroundColor: colors.blush, borderRadius: 16, padding: space(4), marginBottom: space(5) },
-  iceTitle: { fontFamily: fonts.body, fontSize: 13, fontWeight: '700', color: colors.accentText, marginBottom: 2 },
-  actions: { marginTop: space(8), gap: space(2), borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space(5) },
+  header: { marginTop: space(4), marginBottom: space(4) },
+  name: { ...type.title, color: colors.ink },
+  fade: { alignItems: 'flex-start', gap: space(2), backgroundColor: colors.blush, borderRadius: 12, padding: space(3), marginBottom: space(4) },
+  section: { ...type.label, color: colors.muted, textTransform: 'uppercase' },
+  reason: { flexDirection: 'row', gap: space(2), marginTop: space(3) },
+  reasonTitle: { ...type.body, fontWeight: '700', color: colors.ink },
+  quote: { ...type.heading, fontSize: 19, color: colors.ink, marginTop: space(2) },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginTop: space(3) },
+  icebreaker: { backgroundColor: colors.blush, borderRadius: 16, padding: space(4), gap: space(2) },
+  waiting: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space(2), minHeight: 52 },
 });

@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import {
-  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { mediaUrl } from '../lib/api';
-import { colors, fonts, radius, space } from '../lib/theme';
+import { AVATAR_TINTS, colors, fonts, radius, space, type } from '../lib/theme';
 import type { PublicProfile } from '../lib/types';
 
 export const AVATARS: Record<string, number> = {
@@ -20,13 +20,32 @@ export const AVATARS: Record<string, number> = {
   spark: require('../../assets/avatars/spark.svg'),
 };
 
-export function Screen({ children, scroll = true, style }: { children: ReactNode; scroll?: boolean; style?: StyleProp<ViewStyle> }) {
+/**
+ * A screen. `footer` pins actions to the bottom, within thumb reach, above the
+ * home indicator; `top` is false under a navigation header, which already
+ * handles the status bar.
+ */
+export function Screen({ children, scroll = true, style, footer, top = true }: {
+  children: ReactNode; scroll?: boolean; style?: StyleProp<ViewStyle>; footer?: ReactNode; top?: boolean;
+}) {
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={styles.screen} edges={top ? ['top', 'left', 'right'] : ['left', 'right']}>
       {scroll
-        ? <ScrollView contentContainerStyle={[styles.content, style]} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+        ? <ScrollView contentContainerStyle={[styles.content, footer ? { paddingBottom: space(6) } : null, style]}
+            keyboardShouldPersistTaps="handled">{children}</ScrollView>
         : <View style={[styles.content, { flex: 1 }, style]}>{children}</View>}
+      {footer ? <BottomBar>{footer}</BottomBar> : null}
     </SafeAreaView>
+  );
+}
+
+/** Actions fixed to the bottom of the screen. */
+export function BottomBar({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, space(3)) }]}>
+      <View style={styles.bottomInner}>{children}</View>
+    </View>
   );
 }
 
@@ -67,15 +86,164 @@ export function Button({ label, onPress, kind = 'primary', disabled, busy, style
   );
 }
 
-export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+/** A tag people can pick several of. Selected chips show a tick, so state never relies on colour alone. */
+export function Chip({ label, selected, onPress, disabled }: { label: string; selected: boolean; onPress: () => void; disabled?: boolean }) {
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: selected }}
+      accessibilityState={{ checked: selected, disabled: !!disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={[styles.chip, selected && styles.chipOn]}>
+      style={({ pressed }) => [styles.chip, selected && styles.chipOn, disabled && !selected && { opacity: 0.45 }, pressed && { opacity: 0.8 }]}>
+      {selected ? <Ionicons name="checkmark" size={16} color={colors.paper} style={{ marginRight: 4 }} /> : null}
       <Text style={[styles.chipText, selected && { color: colors.paper }]}>{label}</Text>
     </Pressable>
+  );
+}
+
+/** One of a few options: a full-width card with a radio mark. */
+export function ChoiceCard({ title, description, selected, onPress, icon }: {
+  title: string; description?: string; selected: boolean; onPress: () => void; icon?: IconName;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected, checked: selected }}
+      accessibilityLabel={description ? `${title}. ${description}` : title}
+      onPress={onPress}
+      style={({ pressed }) => [styles.choice, selected && styles.choiceOn, pressed && { opacity: 0.85 }]}>
+      {icon ? <Ionicons name={icon} size={22} color={selected ? colors.brand2 : colors.muted} /> : null}
+      <View style={{ flex: 1 }}>
+        <Text style={styles.choiceTitle}>{title}</Text>
+        {description ? <Text style={styles.choiceText}>{description}</Text> : null}
+      </View>
+      <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={22} color={selected ? colors.brand2 : colors.line} />
+    </Pressable>
+  );
+}
+
+/** A number with large minus and plus buttons: easier than typing on a phone. */
+export function Stepper({ label, value, onChange, min, max }: {
+  label: string; value: number; onChange: (value: number) => void; min: number; max: number;
+}) {
+  const step = (by: number) => onChange(Math.min(max, Math.max(min, value + by)));
+  return (
+    <View style={styles.stepper} accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min, max, now: value }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}>
+      <Text style={styles.stepperLabel}>{label}</Text>
+      <View style={styles.stepperRow}>
+        <IconButton icon="remove" label={`Fewer: ${label}`} onPress={() => step(-1)} disabled={value <= min} />
+        <Text style={styles.stepperValue}>{value}</Text>
+        <IconButton icon="add" label={`More: ${label}`} onPress={() => step(1)} disabled={value >= max} />
+      </View>
+    </View>
+  );
+}
+
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
+export function IconButton({ icon, label, onPress, disabled, color = colors.brand, size = 22, style }: {
+  icon: IconName; label: string; onPress: () => void; disabled?: boolean; color?: string; size?: number; style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} hitSlop={8}
+      style={({ pressed }) => [styles.iconButton, disabled && { opacity: 0.35 }, pressed && { backgroundColor: colors.lilac }, style]}>
+      <Ionicons name={icon} size={size} color={color} />
+    </Pressable>
+  );
+}
+
+/** Progress through sign-up, one segment per part. */
+export function Progress({ parts, current, fraction }: { parts: number; current: number; fraction: number }) {
+  return (
+    <View style={styles.progress} accessible accessibilityRole="progressbar"
+      accessibilityLabel={`Part ${current + 1} of ${parts}`}>
+      {Array.from({ length: parts }, (_, i) => (
+        <View key={i} style={styles.progressPart}>
+          <View style={[styles.progressFill, { width: `${i < current ? 100 : i === current ? Math.max(8, fraction * 100) : 0}%` }]} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A short status label: on cards, in headers. */
+export function Pill({ label, icon, tone = 'brand', style }: {
+  label: string; icon?: IconName; tone?: 'brand' | 'pink' | 'plain' | 'dark'; style?: StyleProp<ViewStyle>;
+}) {
+  const tones = {
+    brand: { bg: colors.lilac, fg: colors.brand },
+    pink: { bg: colors.blush, fg: colors.accentText },
+    plain: { bg: colors.paper, fg: colors.ink },
+    dark: { bg: colors.brandDeep, fg: colors.paper },
+  }[tone];
+  return (
+    <View style={[styles.pill, { backgroundColor: tones.bg }, style]}>
+      {icon ? <Ionicons name={icon} size={14} color={tones.fg} /> : null}
+      <Text style={[styles.pillText, { color: tones.fg }]}>{label}</Text>
+    </View>
+  );
+}
+
+/** A row in a settings-style list. */
+export function ListRow({ icon, label, detail, onPress, destructive, last }: {
+  icon: IconName; label: string; detail?: string; onPress: () => void; destructive?: boolean; last?: boolean;
+}) {
+  const tint = destructive ? colors.error : colors.ink;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={detail ? `${label}, ${detail}` : label} onPress={onPress}
+      style={({ pressed }) => [styles.listRow, !last && styles.listDivider, pressed && { backgroundColor: colors.cream }]}>
+      <Ionicons name={icon} size={22} color={destructive ? colors.error : colors.brand2} />
+      <Text style={[styles.listLabel, { color: tint }]}>{label}</Text>
+      {detail ? <Text style={styles.listDetail}>{detail}</Text> : null}
+      {!destructive ? <Ionicons name="chevron-forward" size={18} color={colors.muted} /> : null}
+    </Pressable>
+  );
+}
+
+export interface SheetAction { label: string; icon: IconName; onPress: () => void; destructive?: boolean; detail?: string }
+
+/** A menu that slides up from the bottom: for actions that shouldn't sit on the screen all the time. */
+export function ActionSheet({ visible, title, actions, onClose }: {
+  visible: boolean; title?: string; actions: SheetAction[]; onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close menu" />
+      <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, space(4)) }]} accessibilityViewIsModal>
+        <View style={styles.grabber} />
+        {title ? <Text style={styles.sheetTitle}>{title}</Text> : null}
+        {actions.map((action) => (
+          <Pressable key={action.label} accessibilityRole="button" onPress={() => { onClose(); action.onPress(); }}
+            style={({ pressed }) => [styles.sheetRow, pressed && { backgroundColor: colors.cream }]}>
+            <Ionicons name={action.icon} size={22} color={action.destructive ? colors.error : colors.brand} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.sheetLabel, action.destructive && { color: colors.error }]}>{action.label}</Text>
+              {action.detail ? <Text style={styles.sheetDetail}>{action.detail}</Text> : null}
+            </View>
+          </Pressable>
+        ))}
+        <Button kind="secondary" label="Cancel" onPress={onClose} style={{ marginTop: space(2) }} />
+      </View>
+    </Modal>
+  );
+}
+
+/** A large picture of someone: their photo, or their avatar on its own colour. */
+export function Portrait({ person, height = 220, radius: r = radius.card, children }: {
+  person: Pick<PublicProfile, 'photo' | 'avatar' | 'name'>; height?: number; radius?: number; children?: ReactNode;
+}) {
+  const tint = AVATAR_TINTS[person.avatar] ?? colors.lilac;
+  return (
+    <View style={{ height, borderRadius: r, overflow: 'hidden', backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
+      {person.photo
+        ? <Image source={{ uri: mediaUrl(person.photo) }} accessibilityLabel={`Photo of ${person.name}`} style={StyleSheet.absoluteFill} contentFit="cover" />
+        : <Image source={AVATARS[person.avatar] ?? AVATARS.sun} accessibilityLabel={`${person.name}'s avatar`}
+            style={{ width: height * 0.55, height: height * 0.55 }} contentFit="contain" />}
+      {children ? <View style={StyleSheet.absoluteFill} pointerEvents="box-none">{children}</View> : null}
+    </View>
   );
 }
 
@@ -139,13 +307,40 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cream },
   content: { padding: space(5), paddingBottom: space(10), width: '100%', maxWidth: 640, alignSelf: 'center' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cream },
-  title: { fontFamily: fonts.display, fontSize: 34, lineHeight: 38, color: colors.ink, letterSpacing: -1, marginBottom: space(2) },
-  heading: { fontFamily: fonts.display, fontSize: 22, lineHeight: 27, color: colors.ink, letterSpacing: -0.4, marginBottom: space(1) },
-  body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 24, color: colors.ink },
-  eyebrow: { fontFamily: fonts.body, fontSize: 13, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', color: colors.accentText, marginBottom: space(2) },
+  title: { ...type.title, color: colors.ink, marginBottom: space(2) },
+  heading: { ...type.heading, color: colors.ink, marginBottom: space(1) },
+  body: { ...type.body, color: colors.ink },
+  eyebrow: { ...type.label, textTransform: 'uppercase', color: colors.accentText, marginBottom: space(2) },
   button: { minHeight: 52, borderRadius: radius.pill, paddingHorizontal: space(6), alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontFamily: fonts.body, fontSize: 16, fontWeight: '700' },
-  chip: { borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.paper, paddingVertical: space(2), paddingHorizontal: space(4), minHeight: 44, justifyContent: 'center' },
+  chip: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.paper, paddingVertical: space(2), paddingHorizontal: space(4), minHeight: 44, justifyContent: 'center' },
+  bottomBar: { backgroundColor: colors.paper, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space(3), paddingHorizontal: space(5) },
+  bottomInner: { flexDirection: 'row', alignItems: 'center', gap: space(3), width: '100%', maxWidth: 600, alignSelf: 'center' },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: colors.paper, borderWidth: 1.5, borderColor: colors.line, borderRadius: 16, padding: space(4), marginBottom: space(3), minHeight: 60 },
+  choiceOn: { borderColor: colors.brand2, backgroundColor: '#F7F4FF' },
+  choiceTitle: { ...type.body, fontWeight: '700', color: colors.ink },
+  choiceText: { ...type.small, color: colors.muted, marginTop: 2 },
+  stepper: { flex: 1, backgroundColor: colors.paper, borderWidth: 1.5, borderColor: colors.line, borderRadius: 16, padding: space(3) },
+  stepperLabel: { ...type.label, color: colors.muted, textAlign: 'center' },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space(1) },
+  stepperValue: { ...type.title, color: colors.ink, minWidth: 44, textAlign: 'center' },
+  iconButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  progress: { flexDirection: 'row', gap: space(1), flex: 1 },
+  progressPart: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.line, overflow: 'hidden' },
+  progressFill: { height: 4, backgroundColor: colors.pinkDeep },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: space(3), paddingVertical: 5 },
+  pillText: { ...type.label, letterSpacing: 0.2 },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(4), minHeight: 56 },
+  listDivider: { borderBottomWidth: 1, borderBottomColor: colors.line },
+  listLabel: { ...type.body, flex: 1 },
+  listDetail: { ...type.small, color: colors.muted },
+  scrim: { flex: 1, backgroundColor: 'rgba(30, 18, 72, 0.4)' },
+  sheet: { backgroundColor: colors.paper, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingHorizontal: space(5), paddingTop: space(2), width: '100%', maxWidth: 640, alignSelf: 'center' },
+  grabber: { width: 40, height: 5, borderRadius: 3, backgroundColor: colors.line, alignSelf: 'center', marginBottom: space(3) },
+  sheetTitle: { ...type.small, color: colors.muted, textAlign: 'center', marginBottom: space(2) },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: space(4), minHeight: 56, paddingHorizontal: space(2), borderRadius: 12 },
+  sheetLabel: { ...type.body, fontWeight: '600', color: colors.ink },
+  sheetDetail: { ...type.small, color: colors.muted },
   chipOn: { backgroundColor: colors.brand2, borderColor: colors.brand2 },
   chipText: { fontFamily: fonts.body, fontSize: 15, color: colors.ink },
   label: { fontFamily: fonts.body, fontSize: 14, fontWeight: '700', color: colors.ink, marginBottom: space(2) },
