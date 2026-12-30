@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
 import {
@@ -54,8 +55,10 @@ export function Button({ label, onPress, kind = 'primary', disabled, busy, style
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: off, busy }}
-      onPress={off ? undefined : onPress}
+      accessibilityState={{ disabled: !!off, busy }}
+      aria-disabled={!!off}
+      disabled={!!off}
+      onPress={onPress}
       style={({ pressed }) => [styles.button, buttonStyles[kind], off && { opacity: 0.55 }, pressed && { opacity: 0.85 }, style]}>
       {busy
         ? <ActivityIndicator color={kind === 'primary' ? colors.paper : colors.brand} />
@@ -151,3 +154,12 @@ const styles = StyleSheet.create({
   hint: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, marginTop: space(1) },
   card: { backgroundColor: colors.paper, borderRadius: radius.card, padding: space(5), borderWidth: 1, borderColor: colors.line, marginBottom: space(4) },
 });
+
+/** Shown next to the name of someone whose selfie matched their photo. */
+export function VerifiedBadge({ size = 18 }: { size?: number }) {
+  return (
+    <View accessible accessibilityLabel="Verified" style={{ marginLeft: 6 }}>
+      <Ionicons name="checkmark-circle" size={size} color={colors.brand2} />
+    </View>
+  );
+}

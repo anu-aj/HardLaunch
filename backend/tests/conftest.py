@@ -11,6 +11,7 @@ def client(tmp_path, monkeypatch):
     url = os.environ.get("HL_TEST_DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
     monkeypatch.setenv("HL_DATABASE_URL", url)
     monkeypatch.setenv("HL_DEV_AUTH", "true")
+    monkeypatch.setenv("HL_MODERATOR_SUBJECTS", "mod")
     monkeypatch.setenv("HL_JWT_SECRET", "test-secret-that-is-at-least-32-bytes-long")
     monkeypatch.setenv("HL_STORAGE_BACKEND", "local")
     monkeypatch.setenv("HL_LOCAL_STORAGE_DIR", str(tmp_path / "media"))

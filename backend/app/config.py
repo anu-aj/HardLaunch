@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     supabase_url: str | None = None
     # Only for account deletion through the Supabase Admin API. Server-side secret: never ship to apps.
     supabase_service_role_key: str | None = None
+    # The public anon key, so moderators can sign in to /admin with an emailed code.
+    supabase_anon_key: str | None = None
     # HS256 secret: the legacy Supabase JWT secret, or the dev-token signing key.
     jwt_secret: str = "change-me-in-development-only-32-bytes-minimum"
     jwt_audience: str = "authenticated"
@@ -48,10 +50,19 @@ class Settings(BaseSettings):
     run_jobs: bool = False
     jobs_interval_seconds: int = 300
 
+    # Auth subjects (comma-separated) allowed to use the moderation API and /admin.
+    moderator_subjects: str = ""
+    # Reports from this many different people suspend someone until a moderator looks.
+    auto_suspend_reports: int = 3
+
     # Push notifications through Expo. Off by default so development never sends real pushes.
     push_enabled: bool = False
     # Optional: with "enhanced push security" on in the Expo project, pushes need this token.
     expo_access_token: str | None = None
+
+    @property
+    def moderators(self):
+        return {s.strip() for s in self.moderator_subjects.split(",") if s.strip()}
 
     @property
     def hs256_enabled(self):

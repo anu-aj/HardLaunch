@@ -14,6 +14,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
 from app import repository as repo
+from app.moderation import restriction
 from app.auth import AuthError, account_claims
 from app.config import get_settings
 from app.db import get_db
@@ -30,6 +31,8 @@ def _profile_id(subject):
     session = next(db)
     try:
         row = repo.profile_for_subject(session, subject)
+        if row is not None and restriction(row):
+            return None
         return row.id if row is not None else None
     finally:
         db.close()

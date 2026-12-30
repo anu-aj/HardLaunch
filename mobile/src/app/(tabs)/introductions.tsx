@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Avatar, Body, Button, Card, ErrorText, Eyebrow, Heading, Loading, Row, Title } from '../../components/ui';
+import { Avatar, Body, Button, Card, ErrorText, Eyebrow, Heading, Loading, Row, Title, VerifiedBadge } from '../../components/ui';
+import { useSession } from '../../lib/session';
 import { api } from '../../lib/api';
 import { dismissPushPrompt, pushPrompt, registerForPush } from '../../lib/notifications';
 import { useLiveEvents } from '../../lib/realtime';
@@ -24,6 +25,7 @@ function nextUnmatch(at: string | null) {
 }
 
 export default function Introductions() {
+  const { me } = useSession();
   const { data, error, refreshing, reload } = useLoad(api.matches);
   const [askPush, setAskPush] = useState(false);
   useLiveEvents((event) => { if (event.type !== 'message') reload(); });
@@ -38,7 +40,14 @@ export default function Introductions() {
         {data?.next_drop_at ? (
           <Body muted>New introductions arrive each week. Next: <Text style={{ fontWeight: '700', color: colors.brand }}>{dropLabel(data.next_drop_at)}</Text>.</Body>
         ) : null}
-        <ErrorText>{error}</ErrorText>
+        {me?.restricted ? (
+          <Card style={{ marginTop: space(4) }}>
+            <Heading>Your account is paused</Heading>
+            <Body muted>{me.restricted}</Body>
+            {me.notice ? <Body style={{ marginTop: space(2) }}>{me.notice}</Body> : null}
+            <Body muted style={{ marginTop: space(2), fontSize: 13 }}>You can still see your profile, sign out or delete your account from the You tab.</Body>
+          </Card>
+        ) : <ErrorText>{error}</ErrorText>}
         {askPush && data && (
           <Card style={{ marginTop: space(4), backgroundColor: colors.lilac, borderColor: colors.lilac }}>
             <Heading>Know when it’s mutual</Heading>
@@ -72,7 +81,10 @@ export default function Introductions() {
               <Avatar person={match.profile} size={68} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.status, match.meet_status === 'mutual' && { color: colors.success }]}>{meetLabel(match)}</Text>
-                <Heading style={{ marginBottom: 0 }}>{match.profile.name}, {match.profile.age}</Heading>
+                <Row style={{ alignItems: 'center', gap: 0 }}>
+                  <Heading style={{ marginBottom: 0 }}>{match.profile.name}, {match.profile.age}</Heading>
+                  {match.profile.verified ? <VerifiedBadge /> : null}
+                </Row>
                 <Body muted>{[match.profile.pronouns, match.profile.city].filter(Boolean).join(' · ')}</Body>
               </View>
             </Row>

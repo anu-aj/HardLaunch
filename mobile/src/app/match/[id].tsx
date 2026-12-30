@@ -2,7 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Avatar, Body, Button, Card, ErrorText, Eyebrow, Heading, Loading, Row, Screen } from '../../components/ui';
+import { Avatar, Body, Button, Card, ErrorText, Eyebrow, Heading, Loading, Row, Screen, VerifiedBadge } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { confirm, notify } from '../../lib/confirm';
 import { useSession } from '../../lib/session';
@@ -61,14 +61,11 @@ export default function MatchDetail() {
     return result;
   });
 
-  const block = (report: boolean) => act(report ? 'report' : 'block', async () => {
-    const ok = await confirm(report ? `Block and report ${person.name}?` : `Block ${person.name}?`,
-      report
-        ? 'They will no longer see you, and our team will review the report. This never uses an unmatch.'
-        : 'They will no longer see you or be able to message you. This never uses an unmatch.',
-      report ? 'Block and report' : 'Block', true);
+  const block = () => act('block', async () => {
+    const ok = await confirm(`Block ${person.name}?`,
+      'They will no longer see you or be able to message you. This never uses an unmatch.', 'Block', true);
     if (!ok) return;
-    const result = await api.block(person.id, report);
+    const result = await api.block(person.id, false);
     router.back();
     return result;
   });
@@ -78,7 +75,10 @@ export default function MatchDetail() {
       <Stack.Screen options={{ title: person.name }} />
       <View style={{ alignItems: 'center', marginBottom: space(5) }}>
         <Avatar person={person} size={132} />
-        <Heading style={{ marginTop: space(4), fontSize: 30, lineHeight: 34 }}>{person.name}, {person.age}</Heading>
+        <Row style={{ marginTop: space(4), alignItems: 'center', gap: 0 }}>
+          <Heading style={{ fontSize: 30, lineHeight: 34, marginBottom: 0 }}>{person.name}, {person.age}</Heading>
+          {person.verified ? <VerifiedBadge size={24} /> : null}
+        </Row>
         <Body muted>{[person.pronouns, person.city].filter(Boolean).join(' · ')}</Body>
         {[person.role, person.company].some(Boolean) && <Body>{[person.role, person.company].filter(Boolean).join(' · ')}</Body>}
         <Text style={styles.label}>{match.score !== null ? `${match.score_label} · ${match.score}/100` : match.score_label}</Text>
@@ -134,9 +134,9 @@ export default function MatchDetail() {
         <Row style={{ gap: space(3) }}>
           <Button kind="secondary" label="Unmatch" busy={busy === 'unmatch'} onPress={unmatch} style={{ flex: 1 }}
             disabled={data.unmatch_policy.remaining === 0} />
-          <Button kind="danger" label="Block" busy={busy === 'block'} onPress={() => block(false)} style={{ flex: 1 }} />
+          <Button kind="danger" label="Block" busy={busy === 'block'} onPress={block} style={{ flex: 1 }} />
         </Row>
-        <Button kind="quiet" label="Block and report" busy={busy === 'report'} onPress={() => block(true)} />
+        <Button kind="quiet" label="Report" onPress={() => router.push({ pathname: '/report/[id]', params: { id: person.id, name: person.name } })} />
         {data.unmatch_policy.remaining === 0 && (
           <Body muted style={{ fontSize: 13, textAlign: 'center' }}>You’ve used your unmatches for now. Real connections take time.</Body>
         )}

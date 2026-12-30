@@ -6,9 +6,11 @@ the prototype's RLock.
 """
 
 import uuid
+
+from sqlalchemy.orm import object_session
 from datetime import datetime, timezone
 
-from app import events, push, repository as repo, schedule
+from app import events, moderation, push, repository as repo, schedule
 from app.config import get_settings
 from app.db import lock_matching
 from app.tables import Profile
@@ -22,14 +24,22 @@ from hardlaunch.validation import validate_profile
 def session_view(row):
     profile = repo.to_user(row).to_dict()
     profile["photo"] = repo.photo_url(row.photo_key)
-    return {"profile": profile, "step": row.saved_step, "question_index": row.saved_question_index}
+    view = {"profile": profile, "step": row.saved_step, "question_index": row.saved_question_index,
+            **moderation.standing_view(row)}
+    session = object_session(row)
+    latest = moderation.latest_verification(session, row.id) if session is not None and not row.verified_at else None
+    if latest is not None and latest.status in ("pending", "rejected"):
+        view["verification"] = {"status": latest.status, "reason": latest.reason}
+    return view
 
 
 def with_photos(session, cards):
     """Put a signed photo link on each public profile card (in place) and return them."""
     links = repo.photo_links(session, [card["id"] for card in cards])
+    verified = repo.verified_ids(session, [card["id"] for card in cards])
     for card in cards:
         card["photo"] = links.get(card["id"], "")
+        card["verified"] = card["id"] in verified
     return cards
 
 
@@ -37,6 +47,7 @@ def create_profile(session, subject):
     row = Profile(id=f"p-{uuid.uuid4().hex}", auth_subject=subject)
     session.add(row)
     session.flush()
+    moderation.track(session, "signed_up", row.id)
     return row
 
 
@@ -72,6 +83,14 @@ def save_and_announce(session, state, actor_id=None, intro=INTRODUCTION):
     if actor_id and change["requested"]:
         touched.add(actor_id)
     events.publish(session, {"type": "matches", "to": sorted(touched)})
+    for a, b in change["added"]:
+        moderation.track(session, "introduced", a)
+        moderation.track(session, "introduced", b)
+    for a, b in change["mutual"]:
+        moderation.track(session, "mutual", a)
+        moderation.track(session, "mutual", b)
+    if actor_id and change["requested"]:
+        moderation.track(session, "said_yes", actor_id)
     if change["added"]:
         push.notify(session, [pid for pair in change["added"] for pid in pair], *intro, "/introductions")
     if change["mutual"]:
@@ -165,6 +184,8 @@ def save_profile(session, row, data, step, question_index, complete, confirm_typ
     edited, refreshed = _check_edit(session, row, data, edited, confirm_type_change)
     edited.saved_step, edited.saved_question_index = step, question_index
     repo.write_user(session, row, edited)
+    if first_time:
+        moderation.track(session, "profile_completed", row.id, intention=edited.intention, city=edited.city)
     if first_time or refreshed:
         # Nobody should wait days for their first introductions: new profiles (and
         # people starting again with a new relationship type) get theirs straight away.
@@ -192,8 +213,18 @@ def unmatch(session, me, other_id, reason):
     return _act(session, me, lambda state, users: connections.unmatch(state, users, me.id, other_id, reason, fill_ids=NO_FILL))
 
 
-def block(session, me, other_id, report):
-    return _act(session, me, lambda state, users: connections.block(state, users, me.id, other_id, report, fill_ids=NO_FILL))
+def unmatch_tracked(session, me, other_id, reason):
+    result = unmatch(session, me, other_id, reason)
+    moderation.track(session, "unmatched", me.id, reason=reason)
+    return result
+
+
+def block(session, me, other_id, report, reason="other", details=""):
+    result = _act(session, me, lambda state, users: connections.block(state, users, me.id, other_id, report, fill_ids=NO_FILL))
+    moderation.track(session, "blocked", me.id)
+    if report:
+        moderation.file_report(session, me.id, other_id, reason, details)
+    return result
 
 
 def list_conversations(session, me):
@@ -233,7 +264,10 @@ def send_message(session, me, conversation_id, text):
     state = reconciled_state(session, users)
     person = repo.to_user(me)
     item = conversations.find_conversation(repo.conversations_for(session, me.id), conversation_id, person)
+    first = not item["messages"]
     message = conversations.add_message(item, person, users, text, state)
+    if first:
+        moderation.track(session, "first_message", me.id)
     repo.save_conversation(session, item)
     # Both people get the event: the sender's other devices stay in step too.
     events.publish(session, {"type": "message", "conversation_id": item["id"], "message": message,
@@ -248,10 +282,12 @@ def delete_profile(session, me):
     state = repo.load_state(session)
     connections.remove_profile(state, me.id)
     name, profile_id = me.name, me.id
+    selfie_keys = moderation.forget_profile(session, profile_id)
     deleted_conversations = repo.delete_profile_data(session, profile_id)
     connections.reconcile(state, repo.matching_pool(session), NO_FILL)
     save_and_announce(session, state)
-    return {"deleted_id": profile_id, "deleted_name": name, "deleted_conversations": deleted_conversations}
+    return {"deleted_id": profile_id, "deleted_name": name, "deleted_conversations": deleted_conversations,
+            "_selfie_keys": selfie_keys}
 
 
 def _details(session, item, person, users, state):
@@ -277,6 +313,8 @@ def expire_overdue(session, now=None):
     state = repo.load_state(session)
     for a, b in overdue:
         connections.expire(state, users, a, b, now, fill_ids=NO_FILL)
+        moderation.track(session, "faded", a)
+        moderation.track(session, "faded", b)
     save_and_announce(session, state)
     return len(overdue)
 

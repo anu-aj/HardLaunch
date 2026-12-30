@@ -1,7 +1,7 @@
 /** The HardLaunch API client. Every call carries the signed-in person's token. */
 
 import { API_URL } from './config';
-import type { AppConfig, Conversation, MatchesView, Profile, SessionView, Step } from './types';
+import type { AppConfig, Conversation, MatchesView, Profile, SessionView, Step, ReportReason } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public fields: Record<string, string> = {},
@@ -70,8 +70,12 @@ export const api = {
   meet: (id: string) => request<MatchesView>(`/v1/matches/${encodeURIComponent(id)}/meet`, { method: 'POST' }),
   unmatch: (id: string) => request<MatchesView>(`/v1/matches/${encodeURIComponent(id)}/unmatch`,
     { method: 'POST', body: { confirm: true, reason: 'did_not_vibe' } }),
-  block: (id: string, report: boolean) => request<MatchesView>(`/v1/matches/${encodeURIComponent(id)}/block`,
-    { method: 'POST', body: { confirm: true, report } }),
+  block: (id: string, report: boolean, reason?: ReportReason, details?: string) =>
+    request<MatchesView>(`/v1/matches/${encodeURIComponent(id)}/block`,
+      { method: 'POST', body: { confirm: true, report, reason: reason ?? 'other', details: details ?? '' } }),
+
+  startVerification: () => request<{ id: number; pose: string }>('/v1/me/verification', { method: 'POST' }),
+  submitSelfie: (id: number, form: FormData) => request<SessionView>(`/v1/me/verification/${id}`, { method: 'PUT', form }),
 
   conversations: () => request<Conversation[]>('/v1/conversations'),
   conversation: (id: string) => request<Conversation>(`/v1/conversations/${encodeURIComponent(id)}`),

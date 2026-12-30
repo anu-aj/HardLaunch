@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>HardLaunch moderation</title>
+<style>
+  :root { --ink:#1f1546; --muted:#625a80; --brand:#4b2fa6; --pink:#d43a78; --bg:#f6f3fa; --card:#fff; --line:#e3ddef; --good:#1f7a4d; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:24px; padding:14px 28px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; }
+  header h1 { font-size:17px; margin:0; }
+  nav button { background:none; border:0; font:inherit; padding:8px 12px; border-radius:8px; cursor:pointer; color:var(--muted); }
+  nav button[aria-current="page"] { background:#ece6fb; color:var(--brand); font-weight:600; }
+  .count { display:inline-block; min-width:20px; padding:0 6px; margin-left:4px; border-radius:10px; background:var(--pink); color:#fff; font-size:12px; text-align:center; }
+  header .who { margin-left:auto; color:var(--muted); font-size:13px; }
+  main { max-width:1180px; margin:0 auto; padding:28px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin-bottom:14px; }
+  .row { display:flex; gap:16px; align-items:flex-start; }
+  .grow { flex:1; min-width:0; }
+  .muted { color:var(--muted); }
+  .small { font-size:13px; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:6px; font-size:12px; font-weight:600; background:#ece6fb; color:var(--brand); margin-right:6px; }
+  .tag.urgent { background:#fde4ec; color:var(--pink); }
+  .tag.bad { background:#fbe3e1; color:var(--bad); }
+  .tag.good { background:#ddf3e6; color:var(--good); }
+  img.photo { width:96px; height:96px; object-fit:cover; border-radius:12px; background:#eee; }
+  img.big { width:240px; height:240px; object-fit:cover; border-radius:12px; background:#eee; }
+  button.action { font:inherit; padding:8px 14px; border-radius:9px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--brand); color:#fff; border-color:var(--brand); }
+  button.danger { background:var(--bad); color:#fff; border-color:var(--bad); }
+  button:disabled { opacity:.5; cursor:default; }
+  input, textarea, select { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:9px; width:100%; background:#fff; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  .chat { max-height:320px; overflow:auto; background:var(--bg); border-radius:10px; padding:10px; }
+  .msg { margin:4px 0; padding:6px 10px; border-radius:10px; background:#fff; max-width:80%; }
+  .msg.reported { background:#fde4ec; margin-left:auto; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:12px; }
+  .stat b { display:block; font-size:26px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .error { color:var(--bad); }
+  #signin { max-width:380px; margin:80px auto; }
+  .hidden { display:none !important; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); font-size:14px; }
+</style>
+</head>
+<body>
+<header class="hidden" id="bar">
+  <h1>HardLaunch moderation</h1>
+  <nav>
+    <button data-tab="reports" aria-current="page">Reports <span class="count" id="n-reports"></span></button>
+    <button data-tab="verifications">Verification <span class="count" id="n-verifications"></span></button>
+    <button data-tab="metrics">Metrics</button>
+  </nav>
+  <span class="who"><button class="action" id="signout">Sign out</button></span>
+</header>
+
+<section id="signin" class="card">
+  <h2 style="margin-top:0">Moderator sign-in</h2>
+  <div id="otp" class="hidden">
+    <label for="email">Work email</label><input id="email" type="email" autocomplete="email">
+    <div id="code-row" class="hidden"><label for="code">Code from the email</label><input id="code" inputmode="numeric" autocomplete="one-time-code"></div>
+    <div class="actions"><button class="action primary" id="send">Email me a code</button></div>
+  </div>
+  <div id="dev" class="hidden">
+    <label for="subject">Development account</label><input id="subject" value="moderator">
+    <div class="actions"><button class="action primary" id="devgo">Sign in (development)</button></div>
+  </div>
+  <p class="error" id="signin-error" role="alert"></p>
+</section>
+
+<main class="hidden" id="app">
+  <section id="tab-reports">
+    <div class="row" style="align-items:center;margin-bottom:14px">
+      <h2 class="grow" style="margin:0">Reports</h2>
+      <select id="report-status" style="width:auto"><option value="open">Open</option><option value="actioned">Actioned</option><option value="dismissed">Dismissed</option></select>
+    </div>
+    <div id="reports"></div>
+  </section>
+  <section id="tab-verifications" class="hidden"><h2>Photo verification</h2>
+    <p class="muted small">Approve only if the selfie shows the same person as the profile photo, doing the pose asked. Selfies are deleted when you decide.</p>
+    <div id="verifications"></div></section>
+  <section id="tab-metrics" class="hidden">
+    <div class="row" style="align-items:center;margin-bottom:14px"><h2 class="grow" style="margin:0">Metrics</h2>
+      <select id="days" style="width:auto"><option value="7">Last 7 days</option><option value="28" selected>Last 28 days</option><option value="90">Last 90 days</option></select></div>
+    <div id="metrics"></div>
+  </section>
+</main>
+
+<script>
+// All user-written text is inserted with textContent, never as HTML.
+const $ = (id) => document.getElementById(id);
+let token = sessionStorage.getItem('hl-mod-token');
+let options = {};
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') node.className = v; else if (k.startsWith('on')) node.addEventListener(k.slice(2), v); else node.setAttribute(k, v);
+  }
+  for (const child of children.flat()) if (child != null && child !== false) node.append(child.nodeType ? child : String(child));
+  return node;
+}
+
+async function api(path, init = {}) {
+  const response = await fetch('/v1' + path, { ...init, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, ...(init.headers || {}) } });
+  if (response.status === 401 || response.status === 404 && path === '/admin/metrics') { signOut('Your session ended, or this account is not a moderator.'); throw new Error('signed out'); }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.detail || 'Something went wrong.');
+  return body;
+}
+
+function when(iso) { return iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''; }
+function standingTag(s) { return el('span', { class: 'tag ' + (s === 'banned' || s === 'suspended' ? 'bad' : s === 'warned' ? 'urgent' : 'good') }, s); }
+function photo(src, cls = 'photo') { return src ? el('img', { class: cls, src, alt: '' }) : el('div', { class: cls, style: 'display:grid;place-items:center;color:#999' }, 'No photo'); }
+
+// ---- sign in ----
+async function start() {
+  options = await fetch('/v1/admin/sign-in').then((r) => r.json());
+  if (options.supabase_url) $('otp').classList.remove('hidden');
+  if (options.dev) $('dev').classList.remove('hidden');
+  if (!options.supabase_url && !options.dev) $('signin-error').textContent = 'Sign-in is not configured: set HL_SUPABASE_ANON_KEY on the API.';
+  if (token) enter();
+}
+
+$('send').onclick = async () => {
+  const email = $('email').value.trim(), code = $('code').value.trim();
+  const auth = (path, body) => fetch(options.supabase_url + '/auth/v1/' + path, { method: 'POST', headers: { apikey: options.supabase_anon_key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  $('signin-error').textContent = '';
+  if (!code) {
+    // create_user false: the moderation page never creates accounts.
+    const r = await auth('otp', { email, create_user: false });
+    if (!r.ok) { $('signin-error').textContent = 'Could not send a code to that address.'; return; }
+    $('code-row').classList.remove('hidden'); $('send').textContent = 'Sign in'; return;
+  }
+  const r = await auth('verify', { type: 'email', email, token: code });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok || !body.access_token) { $('signin-error').textContent = 'That code did not work.'; return; }
+  token = body.access_token; sessionStorage.setItem('hl-mod-token', token); enter();
+};
+
+$('devgo').onclick = async () => {
+  const r = await fetch('/v1/auth/dev-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: $('subject').value.trim() }) });
+  token = (await r.json()).access_token; sessionStorage.setItem('hl-mod-token', token); enter();
+};
+
+function signOut(message = '') {
+  token = null; sessionStorage.removeItem('hl-mod-token');
+  $('bar').classList.add('hidden'); $('app').classList.add('hidden'); $('signin').classList.remove('hidden');
+  $('signin-error').textContent = message;
+}
+$('signout').onclick = () => signOut();
+
+async function enter() {
+  try { await api('/admin/metrics?days=1'); } catch { return; }
+  $('signin').classList.add('hidden'); $('bar').classList.remove('hidden'); $('app').classList.remove('hidden');
+  show('reports');
+}
+
+// ---- tabs ----
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => show(b.dataset.tab));
+function show(tab) {
+  document.querySelectorAll('nav button').forEach((b) => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  for (const name of ['reports', 'verifications', 'metrics']) $('tab-' + name).classList.toggle('hidden', name !== tab);
+  ({ reports: loadReports, verifications: loadVerifications, metrics: loadMetrics })[tab]();
+  refreshCounts();
+}
+async function refreshCounts() {
+  const m = await api('/admin/metrics?days=1');
+  $('n-reports').textContent = m.open_reports || ''; $('n-verifications').textContent = m.pending_verifications || '';
+}
+
+// ---- reports ----
+$('report-status').onchange = () => loadReports();
+async function loadReports() {
+  const { reports } = await api('/admin/reports?status=' + $('report-status').value);
+  const list = $('reports'); list.replaceChildren();
+  if (!reports.length) list.append(el('p', { class: 'muted' }, 'Nothing here. Thank you for keeping HardLaunch safe.'));
+  for (const r of reports) list.append(reportCard(r));
+}
+
+function reportCard(r) {
+  const card = el('article', { class: 'card', 'aria-label': 'Report about ' + r.reported.name },
+    el('div', { class: 'row' },
+      photo(r.reported.photo),
+      el('div', { class: 'grow' },
+        el('div', {}, r.urgent ? el('span', { class: 'tag urgent' }, 'Urgent') : null, el('span', { class: 'tag' }, r.reason_label), standingTag(r.reported.standing || 'deleted'),
+          r.reported.verified ? el('span', { class: 'tag good' }, 'Verified') : null),
+        el('h3', { style: 'margin:6px 0 2px' }, `${r.reported.name}${r.reported.age ? ', ' + r.reported.age : ''}`),
+        el('div', { class: 'muted small' }, `${r.reported.city || ''} · reported ${r.reported.reports_total} time(s) in total · by ${r.reporter.name} · ${when(r.created_at)}`),
+        r.details ? el('p', {}, '“', r.details, '”') : el('p', { class: 'muted small' }, 'No details given.')),
+      el('button', { class: 'action', onclick: () => openReport(r.id, card) }, 'Review')));
+  return card;
+}
+
+async function openReport(id, card) {
+  const d = await api('/admin/reports/' + id);
+  const note = el('textarea', { rows: 2, placeholder: 'Internal note for the audit trail' });
+  const notice = el('textarea', { rows: 2, placeholder: 'Optional message shown to them in the app' });
+  const days = el('select', {}, ...[['7', '7 days'], ['30', '30 days'], ['', 'Until reviewed again']].map(([v, t]) => el('option', { value: v }, t)));
+  const decide = async (action) => {
+    if ((action === 'ban') && !confirm(`Ban ${d.reported.name}? They lose access straight away.`)) return;
+    await api(`/admin/reports/${id}/resolve`, { method: 'POST', body: JSON.stringify({ action, note: note.value, notice: notice.value, days: action === 'suspend' && days.value ? Number(days.value) : null }) });
+    loadReports(); refreshCounts();
+  };
+  const detail = el('div', { style: 'margin-top:16px;border-top:1px solid var(--line);padding-top:14px' },
+    d.profile ? el('p', { class: 'small' }, el('b', {}, 'Profile: '), `${d.profile.role || ''} ${d.profile.company ? 'at ' + d.profile.company : ''} · ${d.profile.intention} · building toward “${d.profile.building_toward}”`) : null,
+    el('h4', {}, `Conversation shared by ${d.reporter.name} (${d.messages.length} messages)`),
+    d.messages.length ? el('div', { class: 'chat' }, d.messages.map((m) => el('div', { class: 'msg' + (m.sender_id === d.reported.id ? ' reported' : '') },
+      el('div', { class: 'small muted' }, (m.sender_id === d.reported.id ? d.reported.name : d.reporter.name) + ' · ' + when(m.sent_at)), m.text))) : el('p', { class: 'muted small' }, 'They had not messaged.'),
+    d.history.length ? el('div', {}, el('h4', {}, 'History'), el('table', {}, d.history.map((h) => el('tr', {}, el('td', {}, when(h.at)), el('td', {}, h.action), el('td', {}, h.moderator), el('td', {}, h.note))))) : null,
+    d.status === 'open' ? el('div', {},
+      el('label', {}, 'Note'), note, el('label', {}, 'Message to them'), notice, el('label', {}, 'Suspension length'), days,
+      el('div', { class: 'actions' },
+        el('button', { class: 'action', onclick: () => decide('dismiss') }, 'Dismiss'),
+        el('button', { class: 'action', onclick: () => decide('warn') }, 'Warn'),
+        el('button', { class: 'action primary', onclick: () => decide('suspend') }, 'Suspend'),
+        el('button', { class: 'action danger', onclick: () => decide('ban') }, 'Ban'),
+        d.reported.standing === 'suspended' ? el('button', { class: 'action', onclick: () => decide('restore') }, 'Restore and close') : null))
+      : el('p', { class: 'muted small' }, 'This report is ' + d.status + '.'));
+  card.querySelector('.row button')?.remove();
+  card.append(detail);
+}
+
+// ---- verification ----
+async function loadVerifications() {
+  const { verifications } = await api('/admin/verifications');
+  const list = $('verifications'); list.replaceChildren();
+  if (!verifications.length) list.append(el('p', { class: 'muted' }, 'No selfies waiting.'));
+  for (const v of verifications) {
+    const reason = el('input', { placeholder: 'If rejecting: what to fix (shown to them)' });
+    const decide = async (approve) => { await api('/admin/verifications/' + v.id, { method: 'POST', body: JSON.stringify({ approve, reason: reason.value }) }); loadVerifications(); refreshCounts(); };
+    list.append(el('article', { class: 'card', 'aria-label': 'Verification for ' + v.person.name },
+      el('h3', { style: 'margin-top:0' }, `${v.person.name}, ${v.person.age} · ${v.person.city}`),
+      el('p', {}, 'Pose asked: ', el('b', {}, v.pose)),
+      el('div', { class: 'row' }, el('div', {}, el('div', { class: 'small muted' }, 'Profile photo'), photo(v.person.photo, 'big')),
+        el('div', {}, el('div', { class: 'small muted' }, 'Selfie'), photo(v.selfie, 'big'))),
+      el('label', {}, 'Reason'), reason,
+      el('div', { class: 'actions' }, el('button', { class: 'action primary', onclick: () => decide(true) }, 'Same person: approve'),
+        el('button', { class: 'action', onclick: () => decide(false) }, 'Reject'))));
+  }
+}
+
+// ---- metrics ----
+$('days').onchange = () => loadMetrics();
+async function loadMetrics() {
+  const m = await api('/admin/metrics?days=' + $('days').value);
+  const pct = (x) => x == null ? '–' : Math.round(x * 100) + '%';
+  const stat = (label, value, hint) => el('div', { class: 'card stat' }, el('span', { class: 'muted small' }, label), el('b', {}, value), hint ? el('span', { class: 'muted small' }, hint) : null);
+  const e = m.events, p = m.people;
+  $('metrics').replaceChildren(
+    el('h3', {}, 'Funnel'),
+    el('div', { class: 'grid' },
+      stat('Signed up', p.signed_up || 0), stat('Completed a profile', p.profile_completed || 0, pct(m.rates.completion) + ' of sign-ups'),
+      stat('Introductions', (e.introduced || 0) / 2, 'pairs'), stat('Mutual', (e.mutual || 0) / 2, pct(m.rates.mutual_per_introduction) + ' of introductions'),
+      stat('Said hello', e.first_message || 0, pct(m.rates.hello_per_mutual) + ' of mutual matches'), stat('Faded', (e.faded || 0) / 2, pct(m.rates.faded_per_introduction) + ' of introductions')),
+    el('h3', {}, 'Safety'),
+    el('div', { class: 'grid' },
+      stat('Reports', e.reported || 0, pct(m.rates.reports_per_introduction) + ' per introduction'), stat('Open reports', m.open_reports),
+      stat('Verified people', m.verified), stat('Waiting for verification', m.pending_verifications),
+      ...Object.entries(m.profiles).map(([s, n]) => stat('Profiles ' + s, n))));
+}
+
+start();
+</script>
+</body>
+</html>

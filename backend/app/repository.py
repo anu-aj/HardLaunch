@@ -30,6 +30,21 @@ def to_user(row):
     return User.from_dict(data)
 
 
+def verified_ids(session, ids):
+    ids = set(ids)
+    if not ids:
+        return set()
+    return set(session.scalars(select(Profile.id).where(Profile.id.in_(ids), Profile.verified_at.is_not(None))))
+
+
+def messages_between(session, a, b):
+    """The conversation between two people, for a moderator reviewing a report."""
+    first, second = sorted([a, b])
+    row = session.scalar(select(Conversation).where(Conversation.participant_a == first,
+                                                    Conversation.participant_b == second))
+    return _conversation_dict(session, row)["messages"] if row else []
+
+
 def photo_links(session, ids):
     """{profile_id: signed link} for the given profiles that have a photo."""
     ids = set(ids)
@@ -56,7 +71,9 @@ def matching_pool(session, *extra):
 
     `extra` lets the caller substitute an edited, not-yet-saved version of someone.
     """
-    users = {row.id: to_user(row) for row in session.scalars(select(Profile).where(Profile.status == "complete"))}
+    from app.moderation import matchable_clause  # Suspended and banned people are never matched.
+    users = {row.id: to_user(row) for row in session.scalars(
+        select(Profile).where(Profile.status == "complete", matchable_clause()))}
     for user in extra:
         users[user.id] = user
     return list(users.values())

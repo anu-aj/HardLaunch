@@ -4,11 +4,11 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Qu
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app import repository as repo, services
+from app import moderation, repository as repo, services
 from app.auth import current_subject, issue_token
 from app.config import Settings, get_settings
 from app.db import get_db, lock_matching
-from app.deps import my_profile
+from app.deps import my_complete_profile, my_profile
 from app.photo_processing import MAX_UPLOAD_BYTES, PhotoError, process_photo
 from app.storage import LocalStorage, get_storage
 from app.supabase_admin import delete_auth_user
@@ -69,8 +69,9 @@ def delete_me(body: Confirm, tasks: BackgroundTasks, row=Depends(my_profile), se
     subject, photo_key = row.auth_subject, row.photo_key
     result = services.delete_profile(session, row)
     # Background tasks run after the transaction has committed.
-    if photo_key:
-        tasks.add_task(get_storage().delete, photo_key)
+    for key in [photo_key, *result.pop("_selfie_keys")]:
+        if key:
+            tasks.add_task(get_storage().delete, key)
     tasks.add_task(delete_auth_user, settings, subject)
     return result
 
@@ -88,6 +89,7 @@ async def upload_photo(tasks: BackgroundTasks, file: UploadFile = File(...), row
     key = f"profiles/{row.id}/{uuid.uuid4().hex}.jpg"
     get_storage().put(key, data, "image/jpeg")
     row.photo_key = key
+    row.verified_at = None  # A new photo needs verifying again.
     session.flush()
     if old_key:
         tasks.add_task(get_storage().delete, old_key)
@@ -99,6 +101,7 @@ def delete_photo(tasks: BackgroundTasks, row=Depends(my_profile), session: Sessi
     """Remove your photo; your avatar is shown instead."""
     old_key = row.photo_key
     row.photo_key = ""
+    row.verified_at = None
     session.flush()
     if old_key:
         tasks.add_task(get_storage().delete, old_key)
@@ -128,3 +131,30 @@ def add_push_token(body: PushTokenRequest, row=Depends(my_profile), session: Ses
 def remove_push_token(body: PushTokenRemove, row=Depends(my_profile), session: Session = Depends(get_db)):
     """Stop notifications on this device, for example when signing out."""
     repo.remove_push_token(session, row.id, body.token)
+
+
+@router.post("/me/verification")
+def start_verification(row=Depends(my_complete_profile), session: Session = Depends(get_db)):
+    """Get a random pose to copy in a selfie."""
+    try:
+        return moderation.start_verification(session, row)
+    except ValueError as error:
+        raise HTTPException(409, str(error))
+
+
+@router.put("/me/verification/{verification_id}")
+async def submit_selfie(verification_id: int, file: UploadFile = File(...), row=Depends(my_complete_profile),
+                        session: Session = Depends(get_db)):
+    """Upload the selfie. Only moderators see it, and it is deleted after review."""
+    raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    try:
+        data = process_photo(raw)
+    except PhotoError as error:
+        raise HTTPException(422, str(error))
+    key = f"verifications/{row.id}/{uuid.uuid4().hex}.jpg"
+    try:
+        moderation.submit_selfie(session, row, verification_id, key)
+    except ValueError as error:
+        raise HTTPException(409, str(error))
+    get_storage().put(key, data, "image/jpeg")
+    return services.session_view(row)

@@ -12,7 +12,7 @@ from app import jobs
 from app.config import get_settings
 from app.db import get_engine
 from app.events import hub, listen
-from app.routers import account, matching, realtime
+from app.routers import admin, account, matching, realtime
 from hardlaunch.connections import ConnectionError
 from hardlaunch.conversations import ConversationError
 from hardlaunch.validation import ValidationError
@@ -83,6 +83,8 @@ def create_app():
     app.include_router(account.router)
     app.include_router(matching.router)
     app.include_router(realtime.router)
+    app.include_router(admin.router)
+    app.include_router(admin.page)
     return app
 
 

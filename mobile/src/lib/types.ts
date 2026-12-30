@@ -32,11 +32,23 @@ export interface SessionView {
   step: Step;
   question_index: number;
   matches_refreshed?: number;
+  standing: 'active' | 'warned' | 'suspended' | 'banned';
+  /** A message from the HardLaunch team, e.g. after a warning. */
+  notice: string;
+  /** Why matching and chat are unavailable right now, or null. */
+  restricted: string | null;
+  verified: boolean;
+  verification: { status: 'pending' | 'rejected' | 'approved'; reason?: string } | null;
 }
+
+export type ReportReason = 'fake' | 'harassment' | 'sexual' | 'scam' | 'underage' | 'offline' | 'other';
 
 export type PublicProfile = Pick<Profile,
   'id' | 'name' | 'age' | 'city' | 'gender' | 'identity_text' | 'pronouns' | 'avatar' | 'photo' |
-  'role' | 'company' | 'interests' | 'prompt' | 'building_toward' | 'intention'>;
+  'role' | 'company' | 'interests' | 'prompt' | 'building_toward' | 'intention'> & {
+  /** Their selfie was checked against their photo by the HardLaunch team. */
+  verified?: boolean;
+};
 
 export interface Reason { title: string; text: string }
 

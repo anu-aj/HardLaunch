@@ -38,6 +38,12 @@ class Profile(Base):
     interests: Mapped[list] = mapped_column(JSON, default=list)
     prompt: Mapped[str] = mapped_column(String(20), default="building")
     status: Mapped[str] = mapped_column(String(10), default="draft", index=True)
+    # Moderation: "active", "warned", "suspended" (until suspended_until, or until
+    # reviewed if that is empty) or "banned". Only active and warned people are matched.
+    standing: Mapped[str] = mapped_column(String(10), default="active", server_default="active", index=True)
+    suspended_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notice: Mapped[str] = mapped_column(String(500), default="", server_default="")  # Shown to the person.
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     saved_step: Mapped[str] = mapped_column(String(20), default="about")
     saved_question_index: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -133,3 +139,57 @@ class DropRun(Base):
     drop_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ran_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     introductions: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Report(Base):
+    """One person reporting another. The reporter agreed to share their chat with moderators."""
+    __tablename__ = "reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    reporter_id: Mapped[str] = mapped_column(String(64), index=True)
+    reported_id: Mapped[str] = mapped_column(String(64), index=True)
+    reason: Mapped[str] = mapped_column(String(30))
+    details: Mapped[str] = mapped_column(String(1000), default="")
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)  # open, actioned, dismissed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ModerationAction(Base):
+    """An audit trail of every moderation decision, automatic or by a moderator."""
+    __tablename__ = "moderation_actions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[str] = mapped_column(String(64), index=True)
+    action: Mapped[str] = mapped_column(String(20))
+    moderator: Mapped[str] = mapped_column(String(128))  # An auth subject, or "system".
+    note: Mapped[str] = mapped_column(String(1000), default="")
+    report_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class Verification(Base):
+    """A selfie copying a random pose, compared with the profile photo by a moderator.
+    The selfie is deleted once it has been reviewed; only the decision is kept."""
+    __tablename__ = "verifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[str] = mapped_column(String(64), index=True)
+    pose: Mapped[str] = mapped_column(String(40))
+    selfie_key: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(10), default="started", index=True)  # started, pending, approved, rejected
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AnalyticsEvent(Base):
+    """First-party product analytics. Never holds message text or profile details.
+    profile_id is cleared when the account is deleted, keeping only the count."""
+    __tablename__ = "analytics_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(40), index=True)
+    profile_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    props: Mapped[dict] = mapped_column(JSON, default=dict)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)

@@ -26,7 +26,7 @@ def unmatch(other_id: str, body: UnmatchRequest, row=Depends(my_complete_profile
             session: Session = Depends(get_db)):
     if not body.confirm:
         raise HTTPException(422, "Confirm that you want to end this connection first.")
-    result = services.unmatch(session, row, other_id, body.reason)
+    result = services.unmatch_tracked(session, row, other_id, body.reason)
     return {**result, "unmatched_id": other_id}
 
 
@@ -36,7 +36,7 @@ def block(other_id: str, body: BlockRequest, row=Depends(my_complete_profile),
     """Block, and optionally report. Always free."""
     if not body.confirm:
         raise HTTPException(422, "Confirm that you want to block this person first.")
-    result = services.block(session, row, other_id, body.report)
+    result = services.block(session, row, other_id, body.report, body.reason, body.details)
     return {**result, "blocked_id": other_id, "reported": body.report}
 
 

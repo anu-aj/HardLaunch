@@ -33,6 +33,24 @@ class UnmatchRequest(Confirm):
 
 class BlockRequest(Confirm):
     report: bool = False
+    reason: Literal["fake", "harassment", "sexual", "scam", "underage", "offline", "other"] = "other"
+    details: str = Field(default="", max_length=1000)
+
+
+class VerificationSelfie(BaseModel):
+    verification_id: int
+
+
+class ModerationDecision(BaseModel):
+    action: Literal["dismiss", "warn", "suspend", "ban", "restore"]
+    note: str = Field(default="", max_length=1000)        # Internal, for the audit trail.
+    notice: str = Field(default="", max_length=500)       # Shown to the person.
+    days: int | None = Field(default=None, ge=1, le=365)  # Suspension length; empty means until reviewed.
+
+
+class VerificationDecision(BaseModel):
+    approve: bool
+    reason: str = Field(default="", max_length=300)
 
 
 class StartConversation(BaseModel):

@@ -31,6 +31,7 @@ export default function RootLayout() {
           }}>
             <Stack.Screen name="match/[id]" options={{ headerShown: true, title: 'Introduction' }} />
             <Stack.Screen name="chat/[id]" options={{ headerShown: true, title: 'Chat' }} />
+            <Stack.Screen name="report/[id]" options={{ headerShown: true, title: 'Report', presentation: 'modal' }} />
           </Stack>
           </LiveLayer>
         </SessionProvider>

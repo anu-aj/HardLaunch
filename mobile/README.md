@@ -12,6 +12,8 @@ logo's indigo and pink, and the six avatars) and its flow.
 | Introductions | Up to three matches, each with its label, reasons and an icebreaker, plus the unmatch allowance. Pull to refresh |
 | Introduction detail | Full card, score, why you were introduced, "I'd like to meet", then Message. Unmatch, Block, and Block and report |
 | Introductions (step 5) | New introductions arrive each week; the screen shows when, and each introduction shows when it fades |
+| Report (step 6) | Pick what happened and add details; reporting blocks too, and shows support numbers for safety reports |
+| You (step 6) | Photo verification with a selfie copying a random pose; notices from the HardLaunch team |
 | Chats / Chat | Conversations with mutual matches. Messages arrive live, with an unread badge on the Chats tab |
 | You | Profile card, add or change a photo (metadata stripped by the API), your wavelength, edit profile, sign out, delete profile |
 
@@ -110,7 +112,13 @@ screen within 3 seconds, with nothing polling:
 node e2e/realtime-flow.cjs e2e-output
 ```
 
-Run it against a fresh database too. One 404 in the console log is expected: it is
+Run it against a fresh database too. A third test covers reporting, a moderator suspending
+someone on `/admin`, and photo verification (start the API with
+`HL_MODERATOR_SUBJECTS=moderator`):
+
+```bash
+node e2e/safety-flow.cjs e2e-output
+``` One 404 in the console log is expected: it is
 the API answering "no profile yet" for the new account.
 
 ## Known limits, for later steps

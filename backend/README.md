@@ -1,6 +1,6 @@
 # HardLaunch API (FastAPI + PostgreSQL + Supabase)
 
-Steps 1, 2, 4 and 5 of the move to a commercial stack. The tested rules in `../hardlaunch/`
+Steps 1, 2, 4, 5 and 6 of the move to a commercial stack. The tested rules in `../hardlaunch/`
 (scoring, matching, consent, limits, validation) are reused **unchanged**. This
 backend replaces the prototype's local server, JSON files and "active profile"
 switching with:
@@ -210,6 +210,48 @@ or set `HL_RUN_JOBS=true` to run it inside the API process every
 takes the matching lock, and each city's drop is recorded in `drop_runs` so it happens
 once. If the job was down at drop time, the next run catches up.
 
+## Safety, verification and analytics (step 6)
+
+**Moderators** are the accounts listed in `HL_MODERATOR_SUBJECTS` (comma-separated
+auth subjects; in Supabase, the user's UUID). They use the moderation page at
+**`/admin`** on the API, signing in with an emailed code (set `HL_SUPABASE_ANON_KEY`;
+the page never creates accounts). Everyone else gets 404 from `/v1/admin/*`. Responses
+are never cached, and the page can't be framed.
+
+**Reports.** Reporting always blocks too. The reporter picks a reason (fake, harassment,
+sexual, scam, underage, offline, other) and can add details; they are told their chat
+with that person is shared with moderators. The queue puts "may be under 18" and
+"something happened when we met" first. A moderator can dismiss, warn (the person sees
+a notice), suspend for 7 or 30 days or until reviewed, or ban; a ban closes every open
+report about the person. Suspended and banned people leave matching at once, their
+chats close, and the API answers them with 403 and the reason, while still letting them
+see their profile, sign out and delete their account. Two automatic pauses until a
+moderator looks: one "may be under 18" report, or reports from
+`HL_AUTO_SUSPEND_REPORTS` (3) different people. Every decision is in
+`moderation_actions` with who made it and why.
+
+**Photo verification.** The person takes a live selfie copying a random pose; a moderator
+compares it with their profile photo. Approved profiles show a badge (`verified` on
+cards and on `/v1/me`). The selfie is deleted as soon as it is reviewed. Changing or
+removing the profile photo removes the badge, so a verified photo can't be swapped.
+
+**Analytics** are first-party, in `analytics_events`: event names, profile ids and a few
+small facts (intention, city, report reason), never message text or answers. Moderators
+see a funnel at `/v1/admin/metrics` and on the Metrics tab: sign-ups, completed profiles,
+introductions, mutual matches, first messages, fades and reports, with rates. When an
+account is deleted its events lose the profile id, so counts stay but the person doesn't.
+
+| Method | Path | |
+|---|---|---|
+| POST | `/me/verification` | Start: returns a pose |
+| PUT | `/me/verification/{id}` | Upload the selfie |
+| GET | `/admin/reports?status=open` | The queue |
+| GET | `/admin/reports/{id}` | A report, with the shared chat and history |
+| POST | `/admin/reports/{id}/resolve` | `{action, note, notice, days}` |
+| POST | `/admin/profiles/{id}/action` | E.g. restore someone after an automatic pause |
+| GET, POST | `/admin/verifications`, `/admin/verifications/{id}` | Review selfies |
+| GET | `/admin/metrics?days=28` | The funnel |
+
 ## Known limits, for later steps
 
 - **Scale:** each matching request loads all completed profiles and the connection
@@ -224,6 +266,13 @@ once. If the job was down at drop time, the next run catches up.
 - **Push delivery** is best effort: a failed request to Expo is logged, not retried, and
   Expo's delivery receipts are not checked yet. A small outbox table and a retry job would
   fix both. Quiet hours and per-type notification settings are not built yet.
+- **Ban evasion:** someone banned can make a new account with another email or phone.
+  Before a wide launch, add phone-number uniqueness and a device check.
+- **Verification is manual.** It suits a beta; at scale, use a face-match and liveness
+  vendor and keep moderators for the cases it flags.
+- **No automatic message screening yet** (e.g. for scam phrases or explicit photos).
+- **Reports and moderation records are kept after an account is deleted**, as a safety
+  record. Say so in the privacy policy, with a retention period.
 - **Drops are global per city.** Everyone in a city gets introductions at once; at large
   scale the drop should be batched so it doesn't hold the matching lock for long. Matching
   is still one pool, fine for thousands of profiles, not millions.
