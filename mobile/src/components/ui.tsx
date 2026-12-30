@@ -217,7 +217,8 @@ export function ActionSheet({ visible, title, actions, onClose }: {
         <View style={styles.grabber} />
         {title ? <Text style={styles.sheetTitle}>{title}</Text> : null}
         {actions.map((action) => (
-          <Pressable key={action.label} accessibilityRole="button" onPress={() => { onClose(); action.onPress(); }}
+          <Pressable key={action.label} accessibilityRole="button" accessibilityLabel={action.label} accessibilityHint={action.detail}
+            onPress={() => { onClose(); action.onPress(); }}
             style={({ pressed }) => [styles.sheetRow, pressed && { backgroundColor: colors.cream }]}>
             <Ionicons name={action.icon} size={22} color={action.destructive ? colors.error : colors.brand} />
             <View style={{ flex: 1 }}>

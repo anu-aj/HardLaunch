@@ -14,7 +14,7 @@ async function person(browser, name) {
   await page.goto(APP + '/');
   await page.getByLabel('Test account name').fill(name);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.getByText('Up to three, chosen with care.').waitFor();
+  await page.getByRole('heading', { name: 'This week' }).waitFor();
   return page;
 }
 
@@ -34,14 +34,14 @@ async function timed(label, promise) {
 
   // Zara says yes. Ethan's screen must not reveal it.
   await zara.getByLabel('Open introduction to Ethan').click();
-  await zara.getByRole('button', { name: "I'd like to meet" }).click();
+  await zara.getByRole('button', { name: /^I.d like to meet$/ }).click();
   await zara.getByText(/You said you.d like to meet\./).waitFor();
   await ethan.waitForTimeout(1000);
   if (await ethan.getByText('You both want to meet').count()) throw new Error("Ethan saw Zara's yes early");
 
   // Ethan says yes: Zara's open screen switches to "Message Ethan" by itself.
   await ethan.getByLabel('Open introduction to Zara').click();
-  await ethan.getByRole('button', { name: "I'd like to meet" }).click();
+  await ethan.getByRole('button', { name: /^I.d like to meet$/ }).click();
   await timed('Zara sees it is mutual', zara.getByRole('button', { name: 'Message Ethan' }).waitFor(live));
 
   // Zara writes; Ethan is on his Chats tab and gets the badge and the message live.
@@ -78,6 +78,7 @@ async function timed(label, promise) {
   await ethan.goBack();
   await ethan.getByRole('tab', { name: /Introductions/ }).click();
   await ethan.getByLabel('Open introduction to Zara').click();
+  await ethan.getByRole('button', { name: 'More options for Zara' }).click();
   await ethan.getByRole('button', { name: 'Block', exact: true }).click();
   await timed('Zara’s chat closes', zara.getByText(/This connection (has ended|is no longer active)/).waitFor(live));
   // Each message is shown once, even though it arrives both live and in the send reply.

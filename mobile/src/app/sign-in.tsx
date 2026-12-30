@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -39,6 +40,13 @@ export default function SignIn() {
           <Title>Meet the partner you want to grow with.</Title>
           <Body muted>For thoughtful people who want something real, not a hook-up. Up to three
             introductions a week, each chosen for shared goals and values, and each one explained.</Body>
+          <View style={styles.points}>
+            {([['calendar-outline', 'Three introductions every Sunday, no swiping'],
+               ['sparkles-outline', 'Matched on goals, values and how you want to live'],
+               ['shield-checkmark-outline', 'Verified photos and real people only']] as const).map(([icon, text]) => (
+              <Row key={text}><Ionicons name={icon} size={20} color={colors.accentText} /><Body style={{ flex: 1 }}>{text}</Body></Row>
+            ))}
+          </View>
         </View>
 
         {usesSupabase ? (
@@ -75,9 +83,8 @@ export default function SignIn() {
         ) : (
           <View>
             <View style={styles.devNote}>
-              <Body style={{ fontWeight: '700' }}>Development sign-in</Body>
-              <Body muted>Supabase isn’t configured, so this uses the API’s test tokens. Each name is a separate
-                account. Try demo-zara or demo-ethan if you seeded the demo profiles.</Body>
+              <Body muted style={styles.small}>Development sign-in: each name is a separate test account
+                (try demo-zara or demo-ethan).</Body>
             </View>
             <Field label="Test account name" value={address} onChangeText={setAddress} autoCapitalize="none"
               placeholder="e.g. demo-zara" />
@@ -93,7 +100,8 @@ export default function SignIn() {
 
 const styles = StyleSheet.create({
   hero: { marginTop: space(6), marginBottom: space(8) },
+  points: { marginTop: space(5), gap: space(3) },
   logo: { width: 72, height: 72, borderRadius: 18, marginBottom: space(5) },
   small: { fontSize: 13, marginTop: space(4) },
-  devNote: { backgroundColor: colors.lilac, borderRadius: 16, padding: space(4), marginBottom: space(5), gap: space(1) },
+  devNote: { marginBottom: space(3) },
 });

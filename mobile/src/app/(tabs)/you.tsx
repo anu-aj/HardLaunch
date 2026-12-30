@@ -1,27 +1,18 @@
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
-import { Avatar, Body, Button, Card, Eyebrow, Heading, Row, Screen, Title, VerifiedBadge } from '../../components/ui';
+import { Body, Button, Card, Eyebrow, Heading, ListRow, Pill, Portrait, Row, Screen, Title, VerifiedBadge } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { confirm, notify } from '../../lib/confirm';
 import { unregisterPush } from '../../lib/notifications';
 import { useSession } from '../../lib/session';
-import { colors, fonts, radius, space } from '../../lib/theme';
+import { colors, fonts, radius, space, type } from '../../lib/theme';
 import { useLoad } from '../../lib/useLoad';
-
-function photoForm(asset: ImagePicker.ImagePickerAsset, fallbackName = 'photo.jpg') {
-  const form = new FormData();
-  if (Platform.OS === 'web' && asset.file) {
-    form.append('file', asset.file, asset.file.name || fallbackName);
-  } else {
-    // React Native's FormData takes a file description instead of a Blob.
-    form.append('file', { uri: asset.uri, name: asset.fileName ?? fallbackName, type: asset.mimeType ?? 'image/jpeg' } as unknown as Blob);
-  }
-  return form;
-}
+import { choosePhoto as pickPhoto, photoForm } from '../../lib/photos';
 
 export default function You() {
   const { me, setMe, config } = useSession();
@@ -34,11 +25,8 @@ export default function You() {
   const wavelength = data?.wavelength;
 
   async function choosePhoto() {
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9,
-    });
-    if (picked.canceled || !picked.assets[0]) return;
-    const form = photoForm(picked.assets[0]);
+    const form = await pickPhoto();
+    if (!form) return;
     setBusy('photo');
     try {
       setMe(await api.uploadPhoto(form));
@@ -113,52 +101,53 @@ export default function You() {
     }
   }
 
+  const signOutNow = async () => { await unregisterPush(); await signOut(); router.replace('/sign-in'); };
+
   return (
     <Screen>
-      <Eyebrow>You</Eyebrow>
-      <Title>Your profile</Title>
+      <Title>You</Title>
       {me.restricted || me.notice ? (
-        <Card style={{ backgroundColor: '#FDE4EC', borderColor: '#FDE4EC' }}>
+        <Card style={{ backgroundColor: colors.blush, borderColor: colors.blush }}>
           <Heading>A note from the HardLaunch team</Heading>
           {me.restricted ? <Body>{me.restricted}</Body> : null}
           {me.notice ? <Body style={{ marginTop: space(2) }}>{me.notice}</Body> : null}
         </Card>
       ) : null}
-      <Card>
-        <Row>
-          <Avatar person={profile} size={84} />
-          <View style={{ flex: 1 }}>
-            <Row style={{ alignItems: 'center', gap: 0 }}>
-              <Heading style={{ marginBottom: 0 }}>{profile.name}, {profile.age}</Heading>
-              {me.verified ? <VerifiedBadge /> : null}
-            </Row>
-            <Body muted>{[profile.pronouns, profile.city].filter(Boolean).join(' · ')}</Body>
-            <Text style={styles.tag}>{profile.intention}</Text>
-          </View>
-        </Row>
-        {profile.building_toward ? (
-          <View style={{ marginTop: space(4) }}>
-            <Eyebrow>{config?.prompts[profile.prompt]}</Eyebrow>
-            <Body>{profile.building_toward}</Body>
-          </View>
-        ) : null}
-        <Row style={{ marginTop: space(4), gap: space(2), flexWrap: 'wrap' }}>
-          <Button kind="secondary" label={profile.photo ? 'Change photo' : 'Add a photo'} busy={busy === 'photo'} onPress={choosePhoto} style={{ flexGrow: 1 }} />
-          {profile.photo ? <Button kind="quiet" label="Use avatar instead" busy={busy === 'remove'} onPress={removePhoto} style={{ flexGrow: 1 }} /> : null}
-        </Row>
-        <Body muted style={{ fontSize: 13, marginTop: space(2) }}>Location and camera details are removed from every photo.</Body>
+
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <Portrait person={profile} height={240} radius={0}>
+          <View style={styles.overlay}><Pill tone="plain" label={profile.intention} /></View>
+        </Portrait>
+        <View style={{ padding: space(4) }}>
+          <Row style={{ gap: space(1) }}>
+            <Heading style={{ marginBottom: 0 }}>{profile.name}, {profile.age}</Heading>
+            {me.verified ? <VerifiedBadge /> : null}
+          </Row>
+          <Body muted>{[profile.pronouns, profile.city].filter(Boolean).join(' · ')}</Body>
+          {profile.building_toward ? (
+            <View style={styles.quote}>
+              <Eyebrow>{config?.prompts[profile.prompt]}</Eyebrow>
+              <Body>{profile.building_toward}</Body>
+            </View>
+          ) : null}
+          <Row style={{ marginTop: space(4), gap: space(2), flexWrap: 'wrap' }}>
+            <Button label="Edit profile" onPress={() => router.push({ pathname: '/onboarding', params: { edit: '1' } })} style={{ flexGrow: 1 }} />
+            <Button kind="secondary" label={profile.photo ? 'Change photo' : 'Add a photo'} busy={busy === 'photo'} onPress={choosePhoto} style={{ flexGrow: 1 }} />
+          </Row>
+          <Body muted style={styles.note}>Location and camera details are removed from every photo. Your relationship type can change once a month.</Body>
+        </View>
       </Card>
 
       {!me.verified && !me.restricted && profile.status === 'complete' ? (
         <Card>
-          <Heading>Get verified</Heading>
+          <Row><Ionicons name="shield-checkmark-outline" size={22} color={colors.brand} /><Heading style={{ marginBottom: 0 }}>Get verified</Heading></Row>
           {me.verification?.status === 'pending' ? (
             <Body muted>Your selfie is with our team. It usually takes less than a day.</Body>
           ) : pose ? (
             <>
               <Body>Take a selfie doing this:</Body>
               <Text style={styles.pose}>{pose.pose}</Text>
-              <Body muted style={{ fontSize: 13 }}>Our team compares it with your profile photo, then deletes it.</Body>
+              <Body muted style={styles.note}>Our team compares it with your profile photo, then deletes it.</Body>
               <Button label="Take selfie" busy={busy === 'selfie'} onPress={takeSelfie} style={{ marginTop: space(3) }} />
             </>
           ) : (
@@ -170,7 +159,7 @@ export default function You() {
               </Body>
               {profile.photo
                 ? <Button kind="secondary" label="Verify my photo" busy={busy === 'verify'} onPress={startVerification} style={{ marginTop: space(3) }} />
-                : <Body muted style={{ fontSize: 13, marginTop: space(2) }}>Add a photo of yourself first.</Body>}
+                : <Body muted style={styles.note}>Add a photo of yourself first.</Body>}
             </>
           )}
         </Card>
@@ -178,30 +167,33 @@ export default function You() {
 
       {wavelength && (
         <Card style={{ backgroundColor: colors.brand, borderColor: colors.brand }}>
-          <Text style={[styles.light, styles.eyebrow]}>Your wavelength</Text>
+          <Text style={[styles.light, styles.eyebrow]}>How you connect</Text>
           <Text style={[styles.light, styles.big]}>{wavelength.title}</Text>
           <Text style={[styles.light, styles.text]}>{wavelength.text}</Text>
           {wavelength.strengths.map((s) => <Text key={s} style={[styles.light, styles.text]}>• {s}</Text>)}
-          <Text style={[styles.light, styles.note]}>{wavelength.note}</Text>
+          <Text style={[styles.light, styles.darkNote]}>{wavelength.note}</Text>
         </Card>
       )}
 
-      <Button label="Edit profile" onPress={() => router.push({ pathname: '/onboarding', params: { edit: '1' } })} />
-      <Body muted style={{ fontSize: 13, marginTop: space(2), marginBottom: space(6) }}>
-        Your relationship type can change once a month.
-      </Body>
-      <Button kind="secondary" label="Sign out" onPress={async () => { await unregisterPush(); await signOut(); router.replace('/sign-in'); }} />
-      <Button kind="quiet" label="Delete my profile" busy={busy === 'delete'} onPress={deleteAccount} style={{ marginTop: space(4) }} />
+      <Text style={styles.section}>Account</Text>
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        {profile.photo ? <ListRow icon="happy-outline" label="Use my avatar instead of a photo" onPress={removePhoto} /> : null}
+        <ListRow icon="log-out-outline" label="Sign out" onPress={signOutNow} />
+        <ListRow icon="trash-outline" label="Delete my profile" detail="Removes everything, for good" destructive last onPress={deleteAccount} />
+      </Card>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  overlay: { position: 'absolute', left: space(3), bottom: space(3) },
+  quote: { marginTop: space(4), backgroundColor: colors.cream, borderRadius: 14, padding: space(3) },
+  note: { ...type.small, color: colors.muted, marginTop: space(2) },
+  section: { ...type.label, color: colors.muted, textTransform: 'uppercase', marginTop: space(4), marginBottom: space(3) },
   pose: { fontFamily: fonts.display, fontSize: 20, color: colors.brand, marginVertical: space(3) },
-  tag: { alignSelf: 'flex-start', marginTop: space(2), fontFamily: fonts.body, fontWeight: '700', fontSize: 13, color: colors.brand, backgroundColor: colors.lilac, borderRadius: radius.pill, paddingHorizontal: space(3), paddingVertical: 2, overflow: 'hidden' },
   light: { color: colors.paper },
   eyebrow: { fontFamily: fonts.body, fontWeight: '700', fontSize: 13, letterSpacing: 1, textTransform: 'uppercase', color: colors.pink, marginBottom: space(2) },
   big: { fontFamily: fonts.display, fontSize: 24, lineHeight: 29, marginBottom: space(2) },
   text: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, marginBottom: space(1) },
-  note: { fontFamily: fonts.body, fontSize: 13, lineHeight: 19, color: colors.lilac, marginTop: space(3) },
+  darkNote: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: colors.lilac, marginTop: space(3) },
 });

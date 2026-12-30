@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
 
-import { Body, Button, Card, Chip, ErrorText, Field, FieldLabel, Heading, Screen, Title } from '../../components/ui';
+import { Body, Button, Card, ChoiceCard, ErrorText, Field, FieldLabel, Heading, Screen, Title } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { notify } from '../../lib/confirm';
 import { colors, space } from '../../lib/theme';
@@ -43,13 +43,15 @@ export default function Report() {
   }
 
   return (
-    <Screen>
+    <Screen top={false} footer={
+      <Button kind="danger" label="Block and report" disabled={!reason} busy={busy} onPress={send} />
+    }>
       <Title>Report {person}</Title>
       <Body muted>They won’t know you reported them. They’ll be blocked straight away, and our team will see your
         report and your chat with them.</Body>
 
       {reason === 'offline' || reason === 'underage' ? (
-        <Card style={{ marginTop: space(4), backgroundColor: '#FDE4EC', borderColor: '#FDE4EC' }}>
+        <Card style={{ marginTop: space(4), backgroundColor: colors.blush, borderColor: colors.blush }}>
           <Heading>If you’re in danger, call 000</Heading>
           <Body>For support after something happened, 1800RESPECT is free and confidential, 24 hours a day.</Body>
           <Button kind="secondary" label="Call 1800 737 732" onPress={() => Linking.openURL('tel:1800737732')} style={{ marginTop: space(3) }} />
@@ -57,9 +59,9 @@ export default function Report() {
       ) : null}
 
       <FieldLabel>What happened?</FieldLabel>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
+      <View accessibilityRole="radiogroup">
         {REASONS.map(([value, label]) => (
-          <Chip key={value} label={label} selected={reason === value} onPress={() => setReason(value)} />
+          <ChoiceCard key={value} title={label} selected={reason === value} onPress={() => setReason(value)} />
         ))}
       </View>
 
@@ -68,7 +70,6 @@ export default function Report() {
         hint={`${details.length}/1000`} />
 
       <ErrorText>{error}</ErrorText>
-      <Button kind="danger" label="Block and report" disabled={!reason} busy={busy} onPress={send} style={{ marginTop: space(4) }} />
       <Body muted style={{ fontSize: 13, marginTop: space(3), color: colors.muted }}>
         False reports may lead to action on your own account.
       </Body>

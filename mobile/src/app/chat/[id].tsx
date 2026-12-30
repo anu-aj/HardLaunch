@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 /**
  * A conversation. New messages arrive live over the realtime connection; the
  * whole conversation is refetched after any reconnection, so nothing is missed.
@@ -108,7 +109,7 @@ export default function Chat() {
               onSubmitEditing={send} />
             <Pressable accessibilityRole="button" accessibilityLabel="Send" onPress={send}
               style={[styles.send, (!text.trim() || sending) && { opacity: 0.5 }]}>
-              <Text style={styles.sendText}>Send</Text>
+              <Ionicons name="arrow-up" size={22} color={colors.paper} />
             </Pressable>
           </View>
         ) : (
@@ -128,8 +129,7 @@ const styles = StyleSheet.create({
   time: { fontFamily: fonts.body, fontSize: 11, color: colors.muted, marginTop: 2, alignSelf: 'flex-end' },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: space(2), padding: space(3), borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.paper },
   input: { flex: 1, fontFamily: fonts.body, fontSize: 16, color: colors.ink, maxHeight: 120, minHeight: 44, borderRadius: 22, borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: space(4), paddingVertical: space(2) },
-  send: { backgroundColor: colors.pinkDeep, borderRadius: radius.pill, paddingHorizontal: space(5), minHeight: 44, justifyContent: 'center' },
-  sendText: { fontFamily: fonts.body, fontWeight: '700', color: colors.paper, fontSize: 16 },
+  send: { backgroundColor: colors.pinkDeep, borderRadius: 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   closed: { textAlign: 'center', padding: space(5), fontSize: 14 },
 });
 

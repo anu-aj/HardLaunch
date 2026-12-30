@@ -17,7 +17,7 @@ async function person(browser, name) {
   await page.goto(APP + '/');
   await page.getByLabel('Test account name').fill(name);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.getByText('Up to three, chosen with care.').waitFor();
+  await page.getByRole('heading', { name: 'This week' }).waitFor();
   return page;
 }
 
@@ -37,7 +37,8 @@ async function moderatorPage(browser) {
   // 1. Zara reports Ethan from his introduction.
   const zara = await person(browser, 'demo-zara');
   await zara.getByLabel('Open introduction to Ethan').click();
-  await zara.getByRole('button', { name: 'Report' }).click();
+  await zara.getByRole('button', { name: 'More options for Ethan' }).click();
+  await zara.getByRole('button', { name: 'Report', exact: true }).click();
   await zara.getByText('What happened?').waitFor();
   const send = zara.getByRole('button', { name: 'Block and report' });
   if ((await send.getAttribute('aria-disabled')) !== 'true' && !(await send.isDisabled())) throw new Error('Report could be sent without a reason');
@@ -45,7 +46,7 @@ async function moderatorPage(browser) {
   await zara.getByLabel(/Anything else we should know/).fill('Kept messaging after I said no.');
   await shot(zara, '1-report');
   await send.click();
-  await zara.getByText('Up to three, chosen with care.').waitFor();
+  await zara.getByRole('heading', { name: 'This week' }).waitFor();
   if (await zara.getByLabel('Open introduction to Ethan').count()) throw new Error('Ethan still shown after report');
   console.log('Zara reported and blocked Ethan');
 
