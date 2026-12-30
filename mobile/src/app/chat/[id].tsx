@@ -122,13 +122,13 @@ export default function Chat() {
 const styles = StyleSheet.create({
   messages: { padding: space(4), gap: space(2), flexGrow: 1, width: '100%', maxWidth: 640, alignSelf: 'center' },
   bubble: { maxWidth: '80%', borderRadius: 20, paddingHorizontal: space(4), paddingVertical: space(2) },
-  mine: { alignSelf: 'flex-end', backgroundColor: colors.brand2, borderBottomRightRadius: 6 },
+  mine: { alignSelf: 'flex-end', backgroundColor: colors.brand, borderBottomRightRadius: 6 },
   theirs: { alignSelf: 'flex-start', backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderBottomLeftRadius: 6 },
   text: { fontFamily: fonts.body, fontSize: 16, lineHeight: 22, color: colors.ink },
   time: { fontFamily: fonts.body, fontSize: 11, color: colors.muted, marginTop: 2, alignSelf: 'flex-end' },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: space(2), padding: space(3), borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.paper },
   input: { flex: 1, fontFamily: fonts.body, fontSize: 16, color: colors.ink, maxHeight: 120, minHeight: 44, borderRadius: 22, borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: space(4), paddingVertical: space(2) },
-  send: { backgroundColor: colors.brand, borderRadius: radius.pill, paddingHorizontal: space(5), minHeight: 44, justifyContent: 'center' },
+  send: { backgroundColor: colors.pinkDeep, borderRadius: radius.pill, paddingHorizontal: space(5), minHeight: 44, justifyContent: 'center' },
   sendText: { fontFamily: fonts.body, fontWeight: '700', color: colors.paper, fontSize: 16 },
   closed: { textAlign: 'center', padding: space(5), fontSize: 14 },
 });

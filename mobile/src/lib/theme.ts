@@ -1,18 +1,18 @@
-/** Colours from the HardLaunch logo (same as the web prototype). */
+/** Warm, calm palette: cream ground, plum brand, coral only for the action that moves a relationship forward. */
 export const colors = {
-  brand: '#312070',
-  brand2: '#4B35A8',
-  brandDeep: '#1E1248',
-  pink: '#FF86AD',
-  pinkMid: '#EE578E',
-  pinkDeep: '#D43A78',
-  accentText: '#C2306C',
-  blush: '#FFF1F6',
-  cream: '#F6F3FB',
-  lilac: '#E9E3FF',
-  line: '#DDD6F0',
-  ink: '#1E1248',
-  muted: '#57507A',  // 6.9:1 on cream: readable at 14px.
+  brand: '#2A1A4A',
+  brand2: '#3D2A66',
+  brandDeep: '#1A0F33',
+  pink: '#FFB59E',
+  pinkMid: '#E0643F',
+  pinkDeep: '#C93A19',
+  accentText: '#A5361A',
+  blush: '#FFF0E9',
+  cream: '#FBF6F0',
+  lilac: '#EEE7FF',
+  line: '#E2D8CC',
+  ink: '#22163D',
+  muted: '#5E5574',  // 6.5:1 on cream.
   paper: '#FFFFFF',
   error: '#A51D38',
   success: '#2F6B3A',
@@ -27,7 +27,7 @@ export const radius = { card: 20, pill: 999, field: 14, sheet: 24 };
 
 /** A soft background behind each avatar, so cards without photos still feel personal. */
 export const AVATAR_TINTS: Record<string, string> = {
-  sun: '#FFF0C2', flower: '#EFE6FF', cloud: '#DFF3EA', peach: '#FFE5DA', planet: '#E2E8FF', spark: '#FFE2EE',
+  sun: '#FFF0C2', flower: '#EEE7FF', cloud: '#DFF3EA', peach: '#FFE2D6', planet: '#E2E8FF', spark: '#FFE9E0',
 };
 
 /** Type scale: one display size per screen, then heading, body and small. */

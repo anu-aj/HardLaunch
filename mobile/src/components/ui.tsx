@@ -65,7 +65,8 @@ export function Eyebrow({ children }: { children: ReactNode }) {
   return <Text style={styles.eyebrow}>{children}</Text>;
 }
 
-type ButtonKind = 'primary' | 'secondary' | 'quiet' | 'danger';
+/** 'forward' (coral) is only for actions that move a relationship on: meet, message, send. */
+type ButtonKind = 'primary' | 'forward' | 'secondary' | 'quiet' | 'danger';
 
 export function Button({ label, onPress, kind = 'primary', disabled, busy, style }: {
   label: string; onPress: () => void; kind?: ButtonKind; disabled?: boolean; busy?: boolean; style?: StyleProp<ViewStyle>;
@@ -80,8 +81,8 @@ export function Button({ label, onPress, kind = 'primary', disabled, busy, style
       onPress={onPress}
       style={({ pressed }) => [styles.button, buttonStyles[kind], off && { opacity: 0.55 }, pressed && { opacity: 0.85 }, style]}>
       {busy
-        ? <ActivityIndicator color={kind === 'primary' ? colors.paper : colors.brand} />
-        : <Text style={[styles.buttonText, { color: kind === 'primary' ? colors.paper : kind === 'danger' ? colors.error : colors.brand }]}>{label}</Text>}
+        ? <ActivityIndicator color={kind === 'primary' || kind === 'forward' ? colors.paper : colors.brand} />
+        : <Text style={[styles.buttonText, { color: kind === 'primary' || kind === 'forward' ? colors.paper : kind === 'danger' ? colors.error : colors.brand }]}>{label}</Text>}
     </Pressable>
   );
 }
@@ -298,6 +299,7 @@ export function Row({ children, style }: { children: ReactNode; style?: StylePro
 
 const buttonStyles = StyleSheet.create({
   primary: { backgroundColor: colors.brand },
+  forward: { backgroundColor: colors.pinkDeep },
   secondary: { backgroundColor: colors.paper, borderWidth: 1.5, borderColor: colors.brand },
   quiet: { backgroundColor: 'transparent' },
   danger: { backgroundColor: colors.paper, borderWidth: 1.5, borderColor: colors.error },
@@ -311,7 +313,7 @@ const styles = StyleSheet.create({
   heading: { ...type.heading, color: colors.ink, marginBottom: space(1) },
   body: { ...type.body, color: colors.ink },
   eyebrow: { ...type.label, textTransform: 'uppercase', color: colors.accentText, marginBottom: space(2) },
-  button: { minHeight: 52, borderRadius: radius.pill, paddingHorizontal: space(6), alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 56, borderRadius: radius.pill, paddingHorizontal: space(6), alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontFamily: fonts.body, fontSize: 16, fontWeight: '700' },
   chip: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.paper, paddingVertical: space(2), paddingHorizontal: space(4), minHeight: 44, justifyContent: 'center' },
   bottomBar: { backgroundColor: colors.paper, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space(3), paddingHorizontal: space(5) },
@@ -341,7 +343,7 @@ const styles = StyleSheet.create({
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: space(4), minHeight: 56, paddingHorizontal: space(2), borderRadius: 12 },
   sheetLabel: { ...type.body, fontWeight: '600', color: colors.ink },
   sheetDetail: { ...type.small, color: colors.muted },
-  chipOn: { backgroundColor: colors.brand2, borderColor: colors.brand2 },
+  chipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   chipText: { fontFamily: fonts.body, fontSize: 15, color: colors.ink },
   label: { fontFamily: fonts.body, fontSize: 14, fontWeight: '700', color: colors.ink, marginBottom: space(2) },
   input: { fontFamily: fonts.body, fontSize: 16, color: colors.ink, backgroundColor: colors.paper, borderWidth: 1.5, borderColor: colors.line, borderRadius: radius.field, paddingHorizontal: space(4), paddingVertical: space(3), minHeight: 50 },

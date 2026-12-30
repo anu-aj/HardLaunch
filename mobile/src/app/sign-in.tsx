@@ -36,9 +36,9 @@ export default function SignIn() {
         <View style={styles.hero}>
           <Image source={require('../../assets/icon.png')} style={styles.logo} accessibilityLabel="HardLaunch" />
           <Eyebrow>Dating with intent</Eyebrow>
-          <Title>Meet someone on your wavelength.</Title>
-          <Body muted>Fewer options and better questions, by design. Up to three introductions at a time,
-            each one explained.</Body>
+          <Title>Meet the partner you want to grow with.</Title>
+          <Body muted>For thoughtful people who want something real, not a hook-up. Up to three
+            introductions a week, each chosen for shared goals and values, and each one explained.</Body>
         </View>
 
         {usesSupabase ? (

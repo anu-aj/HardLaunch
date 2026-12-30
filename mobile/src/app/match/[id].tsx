@@ -82,7 +82,7 @@ export default function MatchDetail() {
   });
 
   const footer = match.meet_status === 'mutual'
-    ? <Button label={`Message ${person.name}`} busy={busy === 'chat'} onPress={openChat} style={{ flex: 1 }} />
+    ? <Button label={`Message ${person.name}`} busy={busy === 'chat'} kind="forward" onPress={openChat} style={{ flex: 1 }} />
     : match.meet_status === 'waiting'
       ? (
         <View style={styles.waiting} accessible accessibilityLiveRegion="polite">
@@ -90,7 +90,7 @@ export default function MatchDetail() {
           <Body style={{ flex: 1, ...type.small }}>You said you’d like to meet. Chat opens if {person.name} says yes too.</Body>
         </View>
       )
-      : <Button label="I’d like to meet" busy={busy === 'meet'} onPress={() => act('meet', () => api.meet(person.id))} style={{ flex: 1 }} />;
+      : <Button label="I’d like to meet" busy={busy === 'meet'} kind="forward" onPress={() => act('meet', () => api.meet(person.id))} style={{ flex: 1 }} />;
 
   return (
     <Screen top={false} footer={footer}>
