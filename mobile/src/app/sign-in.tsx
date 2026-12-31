@@ -41,9 +41,9 @@ export default function SignIn() {
           <Body muted>For thoughtful people who want something real, not a hook-up. Up to three
             introductions a week, each chosen for shared goals and values, and each one explained.</Body>
           <View style={styles.points}>
-            {([['calendar-outline', 'Three introductions every Sunday, no swiping'],
+            {([['calendar-outline', 'Up to three introductions a week, no swiping'],
                ['sparkles-outline', 'Matched on goals, values and how you want to live'],
-               ['shield-checkmark-outline', 'Verified photos and real people only']] as const).map(([icon, text]) => (
+               ['shield-checkmark-outline', 'Photo verification, and a team that reviews every report']] as const).map(([icon, text]) => (
               <Row key={text}><Ionicons name={icon} size={20} color={colors.accentText} /><Body style={{ flex: 1 }}>{text}</Body></Row>
             ))}
           </View>

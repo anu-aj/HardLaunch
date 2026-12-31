@@ -9,10 +9,12 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar, Body, Card, ErrorText, Heading, Loading, Row, Title } from '../../components/ui';
-import { api } from '../../lib/api';
+import { ApiError, api } from '../../lib/api';
+import { notify } from '../../lib/confirm';
+import { timeLeft } from '../../lib/time';
 import { useLiveEvents, useRealtime } from '../../lib/realtime';
 import { useSession } from '../../lib/session';
-import { colors, radius, space, type } from '../../lib/theme';
+import { colors, fonts, radius, space, type } from '../../lib/theme';
 import { useLoad } from '../../lib/useLoad';
 
 function when(iso?: string) {
@@ -36,6 +38,15 @@ export default function Chats() {
   const sorted = [...(data ?? [])].filter((c) => c.messages.length > 0).sort((a, b) =>
     (b.messages.at(-1)?.sent_at ?? '').localeCompare(a.messages.at(-1)?.sent_at ?? ''));
 
+  async function sayHello(personId: string) {
+    try {
+      const chat = await api.startConversation(personId);
+      router.push({ pathname: '/chat/[id]', params: { id: chat.id } });
+    } catch (e) {
+      notify('Chat not opened', e instanceof ApiError ? e.message : 'Please try again.');
+    }
+  }
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.cream }} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.content}
@@ -50,9 +61,10 @@ export default function Chats() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space(4) }}>
               {waiting.map((m) => (
                 <Pressable key={m.profile.id} accessibilityRole="button" accessibilityLabel={`Say hello to ${m.profile.name}`}
-                  onPress={() => router.push({ pathname: '/match/[id]', params: { id: m.profile.id } })} style={styles.newMatch}>
+                  onPress={() => sayHello(m.profile.id)} style={styles.newMatch}>
                   <View style={styles.ring}><Avatar person={m.profile} size={64} /></View>
                   <Text style={styles.newName} numberOfLines={1}>{m.profile.name}</Text>
+                  {m.expires_at ? <Text style={styles.left}>{timeLeft(m.expires_at)} left</Text> : null}
                 </Pressable>
               ))}
             </ScrollView>
@@ -80,11 +92,11 @@ export default function Chats() {
                 <Avatar person={chat.other} size={52} />
                 <View style={{ flex: 1 }}>
                   <Row style={{ justifyContent: 'space-between' }}>
-                    <Text style={[styles.name, isUnread && { fontWeight: '800' }]} numberOfLines={1}>{chat.other.name}</Text>
-                    <Text style={[styles.time, isUnread && { color: colors.accentText, fontWeight: '700' }]}>{when(last?.sent_at)}</Text>
+                    <Text style={[styles.name, isUnread && { fontFamily: fonts.bold }]} numberOfLines={1}>{chat.other.name}</Text>
+                    <Text style={[styles.time, isUnread && { color: colors.accentText, fontFamily: fonts.bold }]}>{when(last?.sent_at)}</Text>
                   </Row>
                   <Row style={{ justifyContent: 'space-between' }}>
-                    <Text style={[styles.preview, isUnread && { color: colors.ink, fontWeight: '600' }]} numberOfLines={1}>
+                    <Text style={[styles.preview, isUnread && { color: colors.ink, fontFamily: fonts.bold }]} numberOfLines={1}>
                       {!chat.can_send ? 'This chat has ended' : `${last?.sender_id === me?.profile.id ? 'You: ' : ''}${last?.text ?? ''}`}
                     </Text>
                     {isUnread ? <View style={styles.dot} /> : null}
@@ -102,13 +114,14 @@ export default function Chats() {
 const styles = StyleSheet.create({
   content: { padding: space(5), paddingBottom: space(10), width: '100%', maxWidth: 640, alignSelf: 'center' },
   section: { ...type.label, color: colors.muted, textTransform: 'uppercase', marginBottom: space(3) },
-  newMatch: { alignItems: 'center', width: 76 },
+  left: { ...type.label, color: colors.accentText, letterSpacing: 0 },
+  newMatch: { alignItems: 'center', width: 84 },
   ring: { borderRadius: 40, padding: 3, borderWidth: 2.5, borderColor: colors.pinkDeep },
-  newName: { ...type.small, fontWeight: '600', color: colors.ink, marginTop: space(1) },
+  newName: { ...type.small, fontFamily: fonts.bold, color: colors.ink, marginTop: space(1) },
   list: { backgroundColor: colors.paper, borderRadius: radius.card, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(4) },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.line },
-  name: { ...type.body, fontWeight: '700', color: colors.ink, flex: 1 },
+  name: { ...type.body, fontFamily: fonts.bold, color: colors.ink, flex: 1 },
   time: { ...type.small, color: colors.muted },
   preview: { ...type.small, color: colors.muted, flex: 1 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.pinkDeep, marginLeft: space(2) },

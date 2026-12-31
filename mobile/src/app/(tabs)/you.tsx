@@ -10,7 +10,7 @@ import { useAuth } from '../../lib/auth';
 import { confirm, notify } from '../../lib/confirm';
 import { unregisterPush } from '../../lib/notifications';
 import { useSession } from '../../lib/session';
-import { colors, fonts, radius, space, type } from '../../lib/theme';
+import { colors, fonts, space, type } from '../../lib/theme';
 import { useLoad } from '../../lib/useLoad';
 import { choosePhoto as pickPhoto, photoForm } from '../../lib/photos';
 
@@ -115,7 +115,7 @@ export default function You() {
       ) : null}
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <Portrait person={profile} height={240} radius={0}>
+        <Portrait person={profile} height={profile.photo ? 280 : 180} radius={0}>
           <View style={styles.overlay}><Pill tone="plain" label={profile.intention} /></View>
         </Portrait>
         <View style={{ padding: space(4) }}>
@@ -134,7 +134,7 @@ export default function You() {
             <Button label="Edit profile" onPress={() => router.push({ pathname: '/onboarding', params: { edit: '1' } })} style={{ flexGrow: 1 }} />
             <Button kind="secondary" label={profile.photo ? 'Change photo' : 'Add a photo'} busy={busy === 'photo'} onPress={choosePhoto} style={{ flexGrow: 1 }} />
           </Row>
-          <Body muted style={styles.note}>Location and camera details are removed from every photo. Your relationship type can change once a month.</Body>
+          <Body muted style={styles.note}>Your relationship type can change once a month.</Body>
         </View>
       </Card>
 
@@ -155,7 +155,7 @@ export default function You() {
               <Body muted>
                 {me.verification?.status === 'rejected'
                   ? `Your last selfie didn’t work${me.verification.reason ? `: ${me.verification.reason}` : '.'} You can try again.`
-                  : 'A verified badge shows people your photo is really you. Verified profiles get more replies.'}
+                  : 'A verified badge shows people your photo is really you.'}
               </Body>
               {profile.photo
                 ? <Button kind="secondary" label="Verify my photo" busy={busy === 'verify'} onPress={startVerification} style={{ marginTop: space(3) }} />
@@ -186,13 +186,13 @@ export default function You() {
 }
 
 const styles = StyleSheet.create({
-  overlay: { position: 'absolute', left: space(3), bottom: space(3) },
+  overlay: { position: 'absolute', left: space(3), top: space(3) },
   quote: { marginTop: space(4), backgroundColor: colors.cream, borderRadius: 14, padding: space(3) },
   note: { ...type.small, color: colors.muted, marginTop: space(2) },
   section: { ...type.label, color: colors.muted, textTransform: 'uppercase', marginTop: space(4), marginBottom: space(3) },
   pose: { fontFamily: fonts.display, fontSize: 20, color: colors.brand, marginVertical: space(3) },
   light: { color: colors.paper },
-  eyebrow: { fontFamily: fonts.body, fontWeight: '700', fontSize: 13, letterSpacing: 1, textTransform: 'uppercase', color: colors.pink, marginBottom: space(2) },
+  eyebrow: { fontFamily: fonts.bold, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase', color: colors.pink, marginBottom: space(2) },
   big: { fontFamily: fonts.display, fontSize: 24, lineHeight: 29, marginBottom: space(2) },
   text: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, marginBottom: space(1) },
   darkNote: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: colors.lilac, marginTop: space(3) },

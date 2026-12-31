@@ -43,12 +43,14 @@ const shot = (page, name) => page.screenshot({ path: path.join(S, 'shots', name 
   await page.getByRole('radio', { name: 'Woman', exact: true }).click();
   await next();
   await page.getByText('Where are you based?').waitFor();
-  await page.getByRole('checkbox', { name: 'Sydney' }).click();
+  await page.getByRole('radio', { name: 'Sydney' }).click();
+  await next();
+  await page.getByText('What do you do?').waitFor();
   await page.getByLabel('What you do').fill('Physiotherapist');
   await next();
   await page.getByText('Add a photo of you').waitFor();
   await page.getByRole('radio', { name: 'flower avatar' }).click();
-  await btn('Use my avatar for now').click();
+  await btn('Use avatar').click();
   await page.getByText('What are you looking for?').waitFor();
   await page.getByRole('radio', { name: /Long-term relationship/ }).click();
   await next();
@@ -82,7 +84,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(S, 'shots', name 
   await signOut();
   await signIn('demo-zara');
   await page.getByLabel('Open introduction to Ethan').click();
-  await page.getByText('Why you were introduced').waitFor();
+  await page.getByText('Why you were introduced', { exact: true }).waitFor();
   await shot(page, '06-match-detail');
   await page.getByRole('button', { name: /^I.d like to meet$/ }).click();
   await page.getByText(/You said you.d like to meet\./).waitFor();

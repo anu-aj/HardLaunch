@@ -76,7 +76,7 @@ async function timed(label, promise) {
 
   // Ethan blocks Zara: her open chat closes by itself.
   await ethan.goBack();
-  await ethan.getByRole('tab', { name: /Introductions/ }).click();
+  await ethan.getByRole('tab', { name: /This week/ }).click();
   await ethan.getByLabel('Open introduction to Zara').click();
   await ethan.getByRole('button', { name: 'More options for Zara' }).click();
   await ethan.getByRole('button', { name: 'Block', exact: true }).click();

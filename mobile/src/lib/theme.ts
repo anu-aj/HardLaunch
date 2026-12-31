@@ -18,16 +18,18 @@ export const colors = {
   success: '#2F6B3A',
 };
 
+/** One file per weight: phones ignore fontWeight on custom fonts, so bold is its own family. */
 export const fonts = {
   display: 'Bricolage',
   body: 'Instrument',
+  bold: 'InstrumentBold',
 };
 
 export const radius = { card: 20, pill: 999, field: 14, sheet: 24 };
 
-/** A soft background behind each avatar, so cards without photos still feel personal. */
+/** The background each avatar is drawn on, so it fills a card edge to edge without a visible box. */
 export const AVATAR_TINTS: Record<string, string> = {
-  sun: '#FFF0C2', flower: '#EEE7FF', cloud: '#DFF3EA', peach: '#FFE2D6', planet: '#E2E8FF', spark: '#FFE9E0',
+  sun: '#F7DF89', flower: '#EAE1F4', cloud: '#E0EBD8', peach: '#FADDD3', planet: '#E0E7F6', spark: '#F8DEEA',
 };
 
 /** Type scale: one display size per screen, then heading, body and small. */
@@ -36,6 +38,6 @@ export const type = {
   heading: { fontFamily: 'Bricolage', fontSize: 20, lineHeight: 26, letterSpacing: -0.3 },
   body: { fontFamily: 'Instrument', fontSize: 16, lineHeight: 24 },
   small: { fontFamily: 'Instrument', fontSize: 14, lineHeight: 20 },
-  label: { fontFamily: 'Instrument', fontSize: 13, lineHeight: 18, fontWeight: '700' as const, letterSpacing: 0.4 },
+  label: { fontFamily: 'InstrumentBold', fontSize: 13, lineHeight: 18, letterSpacing: 0.4 },
 };
 export const space = (n: number) => n * 4;

@@ -24,14 +24,14 @@ import { colors, fonts, space, type } from '../lib/theme';
 import type { Profile, Step } from '../lib/types';
 
 type Page =
-  | 'name' | 'identity' | 'city' | 'photo'
+  | 'name' | 'identity' | 'city' | 'work' | 'photo'
   | 'intention' | 'who'
   | 'interests' | 'prompt'
   | 'quizIntro' | 'question'
   | 'review';
 
 const SCREENS: Record<Exclude<Step, 'matches'>, Page[]> = {
-  about: ['name', 'identity', 'city', 'photo'],
+  about: ['name', 'identity', 'city', 'work', 'photo'],
   preferences: ['intention', 'who'],
   personality: ['interests', 'prompt'],
   quiz: ['quizIntro', 'question'],
@@ -40,7 +40,7 @@ const SCREENS: Record<Exclude<Step, 'matches'>, Page[]> = {
 // Where each field is asked, so a server error takes people straight to it.
 const FIELD_SCREEN: Record<string, Page> = {
   name: 'name', age: 'name', gender: 'identity', identity_text: 'identity', pronouns: 'identity',
-  city: 'city', role: 'city', company: 'city', avatar: 'photo', photo: 'photo',
+  city: 'city', role: 'work', company: 'work', avatar: 'photo', photo: 'photo',
   intention: 'intention', preferred_genders: 'who', age_min: 'who', age_max: 'who',
   interests: 'interests', prompt: 'prompt', building_toward: 'prompt', answers: 'question',
 };
@@ -166,6 +166,7 @@ export default function Onboarding() {
     name: profile.name.trim().length > 0 && age >= 18 && age <= 99,
     identity: !!profile.gender,
     city: !!profile.city,
+    work: true,
     photo: true,
     intention: !!profile.intention,
     who: profile.preferred_genders.length > 0 && profile.age_min <= profile.age_max,
@@ -178,7 +179,8 @@ export default function Onboarding() {
   const isFirst = stepIndex === 0 && screenIndex === 0;
   const onLastQuestion = screen === 'question' && question === questions.length - 1;
   const continueLabel = screen === 'review' ? (editing ? 'Save changes' : 'Launch my profile')
-    : screen === 'quizIntro' ? 'Start' : screen === 'photo' && !profile.photo ? 'Use my avatar for now' : 'Continue';
+    : screen === 'quizIntro' ? 'Start' : screen === 'photo' && !profile.photo ? 'Use avatar'
+      : screen === 'work' && !profile.role.trim() && !profile.company.trim() ? 'Skip' : 'Continue';
 
   async function addPhoto() {
     const form = await choosePhoto();
@@ -244,13 +246,21 @@ export default function Onboarding() {
           <View>
             <Title>Where are you based?</Title>
             <Body muted style={styles.lead}>Introductions are only with people in your city.</Body>
-            <View style={styles.wrap}>
+            <View style={styles.grid} accessibilityRole="radiogroup">
               {config.cities.map((city) => (
-                <Chip key={city} label={city} selected={profile.city === city} onPress={() => set('city', city)} />
+                <View key={city} style={styles.cell}>
+                  <ChoiceCard title={city} selected={profile.city === city} onPress={() => set('city', city)} />
+                </View>
               ))}
             </View>
             <ErrorText>{errors.city}</ErrorText>
-            <Text style={styles.section}>Work (optional)</Text>
+          </View>
+        )}
+
+        {screen === 'work' && (
+          <View>
+            <Title>What do you do?</Title>
+            <Body muted style={styles.lead}>Optional. It gives people an easy first question to ask you.</Body>
             <Field label="What you do" value={profile.role} onChangeText={(v) => set('role', v)} maxLength={80} placeholder="e.g. Nurse" />
             <Field label="Where" value={profile.company} onChangeText={(v) => set('company', v)} maxLength={80} />
           </View>
@@ -259,7 +269,7 @@ export default function Onboarding() {
         {screen === 'photo' && (
           <View>
             <Title>Add a photo of you</Title>
-            <Body muted style={styles.lead}>People are far more likely to say yes to a clear photo of a face. Location details are removed.</Body>
+            <Body muted style={styles.lead}>Choose a clear one of your face. Location details are removed.</Body>
             <Pressable accessibilityRole="button" accessibilityLabel={profile.photo ? 'Change photo' : 'Choose a photo'} onPress={addPhoto}>
               <Portrait person={profile} height={240}>
                 <Pill label={profile.photo ? 'Change photo' : 'Choose a photo'} icon="camera" tone="dark" style={styles.photoPill} />
@@ -400,7 +410,7 @@ export default function Onboarding() {
                 </View>
               </View>
             </Card>
-            <Body muted>Looking for: <Text style={{ fontWeight: '700', color: colors.ink }}>{profile.intention || '–'}</Text></Body>
+            <Body muted>Looking for: <Text style={{ fontFamily: fonts.bold, color: colors.ink }}>{profile.intention || '–'}</Text></Body>
             {!editing && (
               <Body muted style={{ marginTop: space(3) }}>Your first introductions arrive as soon as you launch. After that, new ones come once a week.</Body>
             )}
@@ -414,6 +424,8 @@ export default function Onboarding() {
 
 const styles = StyleSheet.create({
   lead: { marginBottom: space(6) },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  cell: { width: '48.5%' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginBottom: space(3) },
   section: { ...type.label, color: colors.muted, textTransform: 'uppercase', marginTop: space(5), marginBottom: space(3) },
   counter: { ...type.label, color: colors.accentText, marginBottom: space(3) },
@@ -423,7 +435,7 @@ const styles = StyleSheet.create({
   question: { ...type.title, fontSize: 24, lineHeight: 31, color: colors.ink, marginBottom: space(6) },
   answer: { flexDirection: 'row', alignItems: 'center', gap: space(3), borderRadius: 16, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.paper, padding: space(4), marginBottom: space(3), minHeight: 60 },
   answerOn: { borderColor: colors.brand2, backgroundColor: '#F7F4FF' },
-  letter: { width: 32, height: 32, borderRadius: 16, textAlign: 'center', lineHeight: 32, overflow: 'hidden', backgroundColor: colors.lilac, color: colors.brand, fontFamily: fonts.body, fontWeight: '700' },
+  letter: { width: 32, height: 32, borderRadius: 16, textAlign: 'center', lineHeight: 32, overflow: 'hidden', backgroundColor: colors.lilac, color: colors.brand, fontFamily: fonts.bold },
   letterOn: { backgroundColor: colors.brand2, color: colors.paper },
   answerText: { ...type.body, flex: 1, color: colors.ink },
   bullet: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.lilac, alignItems: 'center', justifyContent: 'center' },

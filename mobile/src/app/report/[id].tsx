@@ -44,7 +44,7 @@ export default function Report() {
 
   return (
     <Screen top={false} footer={
-      <Button kind="danger" label="Block and report" disabled={!reason} busy={busy} onPress={send} />
+      <Button kind="danger" label="Block and report" disabled={!reason} busy={busy} onPress={send} style={{ flex: 1 }} />
     }>
       <Title>Report {person}</Title>
       <Body muted>They won’t know you reported them. They’ll be blocked straight away, and our team will see your
@@ -58,7 +58,7 @@ export default function Report() {
         </Card>
       ) : null}
 
-      <FieldLabel>What happened?</FieldLabel>
+      <View style={{ marginTop: space(6) }}><FieldLabel>What happened?</FieldLabel></View>
       <View accessibilityRole="radiogroup">
         {REASONS.map(([value, label]) => (
           <ChoiceCard key={value} title={label} selected={reason === value} onPress={() => setReason(value)} />

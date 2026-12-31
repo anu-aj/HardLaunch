@@ -196,8 +196,10 @@ export function ListRow({ icon, label, detail, onPress, destructive, last }: {
     <Pressable accessibilityRole="button" accessibilityLabel={detail ? `${label}, ${detail}` : label} onPress={onPress}
       style={({ pressed }) => [styles.listRow, !last && styles.listDivider, pressed && { backgroundColor: colors.cream }]}>
       <Ionicons name={icon} size={22} color={destructive ? colors.error : colors.brand2} />
-      <Text style={[styles.listLabel, { color: tint }]}>{label}</Text>
-      {detail ? <Text style={styles.listDetail}>{detail}</Text> : null}
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.listLabel, { color: tint }]}>{label}</Text>
+        {detail ? <Text style={styles.listDetail}>{detail}</Text> : null}
+      </View>
       {!destructive ? <Ionicons name="chevron-forward" size={18} color={colors.muted} /> : null}
     </Pressable>
   );
@@ -243,7 +245,7 @@ export function Portrait({ person, height = 220, radius: r = radius.card, childr
       {person.photo
         ? <Image source={{ uri: mediaUrl(person.photo) }} accessibilityLabel={`Photo of ${person.name}`} style={StyleSheet.absoluteFill} contentFit="cover" />
         : <Image source={AVATARS[person.avatar] ?? AVATARS.sun} accessibilityLabel={`${person.name}'s avatar`}
-            style={{ width: height * 0.55, height: height * 0.55 }} contentFit="contain" />}
+            style={{ width: height * 0.7, height: height * 0.7 }} contentFit="contain" />}
       {children ? <View style={StyleSheet.absoluteFill} pointerEvents="box-none">{children}</View> : null}
     </View>
   );
@@ -315,13 +317,13 @@ const styles = StyleSheet.create({
   body: { ...type.body, color: colors.ink },
   eyebrow: { ...type.label, textTransform: 'uppercase', color: colors.accentText, marginBottom: space(2) },
   button: { minHeight: 56, borderRadius: radius.pill, paddingHorizontal: space(6), alignItems: 'center', justifyContent: 'center' },
-  buttonText: { fontFamily: fonts.body, fontSize: 16, fontWeight: '700' },
+  buttonText: { fontFamily: fonts.bold, fontSize: 16 },
   chip: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.paper, paddingVertical: space(2), paddingHorizontal: space(4), minHeight: 44, justifyContent: 'center' },
   bottomBar: { backgroundColor: colors.paper, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space(3), paddingHorizontal: space(5) },
   bottomInner: { flexDirection: 'row', alignItems: 'center', gap: space(3), width: '100%', maxWidth: 600, alignSelf: 'center' },
   choice: { flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: colors.paper, borderWidth: 1.5, borderColor: colors.line, borderRadius: 16, padding: space(4), marginBottom: space(3), minHeight: 60 },
   choiceOn: { borderColor: colors.brand2, backgroundColor: '#F7F4FF' },
-  choiceTitle: { ...type.body, fontWeight: '700', color: colors.ink },
+  choiceTitle: { ...type.body, fontFamily: fonts.bold, color: colors.ink },
   choiceText: { ...type.small, color: colors.muted, marginTop: 2 },
   stepper: { flex: 1, backgroundColor: colors.paper, borderWidth: 1.5, borderColor: colors.line, borderRadius: 16, padding: space(3) },
   stepperLabel: { ...type.label, color: colors.muted, textAlign: 'center' },
@@ -333,20 +335,20 @@ const styles = StyleSheet.create({
   progressFill: { height: 4, backgroundColor: colors.pinkDeep },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: space(3), paddingVertical: 5 },
   pillText: { ...type.label, letterSpacing: 0.2 },
-  listRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(4), minHeight: 56 },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(2), minHeight: 56 },
   listDivider: { borderBottomWidth: 1, borderBottomColor: colors.line },
-  listLabel: { ...type.body, flex: 1 },
+  listLabel: type.body,
   listDetail: { ...type.small, color: colors.muted },
-  scrim: { flex: 1, backgroundColor: 'rgba(30, 18, 72, 0.4)' },
+  scrim: { flex: 1, backgroundColor: 'rgba(26, 15, 51, 0.45)' },
   sheet: { backgroundColor: colors.paper, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingHorizontal: space(5), paddingTop: space(2), width: '100%', maxWidth: 640, alignSelf: 'center' },
   grabber: { width: 40, height: 5, borderRadius: 3, backgroundColor: colors.line, alignSelf: 'center', marginBottom: space(3) },
   sheetTitle: { ...type.small, color: colors.muted, textAlign: 'center', marginBottom: space(2) },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: space(4), minHeight: 56, paddingHorizontal: space(2), borderRadius: 12 },
-  sheetLabel: { ...type.body, fontWeight: '600', color: colors.ink },
+  sheetLabel: { ...type.body, fontFamily: fonts.bold, color: colors.ink },
   sheetDetail: { ...type.small, color: colors.muted },
   chipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   chipText: { fontFamily: fonts.body, fontSize: 15, color: colors.ink },
-  label: { fontFamily: fonts.body, fontSize: 14, fontWeight: '700', color: colors.ink, marginBottom: space(2) },
+  label: { fontFamily: fonts.bold, fontSize: 14, color: colors.ink, marginBottom: space(2) },
   input: { fontFamily: fonts.body, fontSize: 16, color: colors.ink, backgroundColor: colors.paper, borderWidth: 1.5, borderColor: colors.line, borderRadius: radius.field, paddingHorizontal: space(4), paddingVertical: space(3), minHeight: 50 },
   error: { fontFamily: fonts.body, fontSize: 14, color: colors.error, marginTop: space(1) },
   hint: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, marginTop: space(1) },

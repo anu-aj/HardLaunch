@@ -16,8 +16,8 @@ import { ApiError, api } from '../../lib/api';
 import { confirm, notify } from '../../lib/confirm';
 import { useLiveEvents } from '../../lib/realtime';
 import { useSession } from '../../lib/session';
-import { colors, space, type } from '../../lib/theme';
-import { dropLabel, fadeNote } from '../../lib/time';
+import { colors, fonts, space, type } from '../../lib/theme';
+import { dropLabel, timeLeft } from '../../lib/time';
 import type { MatchesView } from '../../lib/types';
 import { useLoad } from '../../lib/useLoad';
 
@@ -63,7 +63,7 @@ export default function MatchDetail() {
 
   const unmatch = () => act('unmatch', async () => {
     const ok = await confirm(`End your introduction to ${person.name}?`,
-      `This ends it for good and uses one of your ${policy.limit} unmatches (${policy.remaining} left in any ${policy.window_hours} hours).`
+      `This ends it for good and you can end ${policy.limit} in any ${policy.window_hours} hours (${policy.remaining} left).`
         + (data.next_drop_at ? ` The place refills ${dropLabel(data.next_drop_at)}.` : ''),
       'End introduction', true);
     if (!ok) return;
@@ -74,7 +74,7 @@ export default function MatchDetail() {
 
   const block = () => act('block', async () => {
     const ok = await confirm(`Block ${person.name}?`,
-      'They will no longer see you or be able to message you. This never uses an unmatch.', 'Block', true);
+      'They will no longer see you or be able to message you. This doesn’t count toward the introductions you can end.', 'Block', true);
     if (!ok) return;
     const result = await api.block(person.id, false);
     router.back();
@@ -90,16 +90,26 @@ export default function MatchDetail() {
           <Body style={{ flex: 1, ...type.small }}>You said you’d like to meet. Chat opens if {person.name} says yes too.</Body>
         </View>
       )
-      : <Button label="I’d like to meet" busy={busy === 'meet'} kind="forward" onPress={() => act('meet', () => api.meet(person.id))} style={{ flex: 1 }} />;
+      : (
+        <View style={styles.decide}>
+          <Button label="I’d like to meet" busy={busy === 'meet'} kind="forward" onPress={() => act('meet', () => api.meet(person.id))} />
+          <Text style={styles.private}>{person.name} only finds out if they say yes too.</Text>
+        </View>
+      );
 
   return (
     <Screen top={false} footer={footer}>
       <Stack.Screen options={{
-        title: person.name,
+        title: '',
         headerRight: () => <IconButton icon="ellipsis-horizontal" label={`More options for ${person.name}`} onPress={() => setMenu(true)} />,
       }} />
 
-      <Portrait person={person} height={300} />
+      <Portrait person={person} height={person.photo ? 340 : 200}>
+        {match.expires_at ? (
+          <Pill tone="dark" icon="time-outline" style={styles.fade}
+            label={match.expires_reason === 'hello' ? `Say hello within ${timeLeft(match.expires_at)}` : `Fades in ${timeLeft(match.expires_at)} unless you both say yes`} />
+        ) : null}
+      </Portrait>
 
       <View style={styles.header}>
         <Row style={{ gap: 0 }}>
@@ -114,17 +124,6 @@ export default function MatchDetail() {
           </Row>
         )}
       </View>
-
-      {match.expires_at ? (
-        <Row style={styles.fade}>
-          <Ionicons name="time-outline" size={18} color={colors.accentText} />
-          <Body style={{ flex: 1, ...type.small }}>{fadeNote(match.expires_at, match.expires_reason, person.name)}</Body>
-        </Row>
-      ) : null}
-
-      {match.meet_status === 'not_yet' && (
-        <Body muted style={[type.small, { marginBottom: space(4) }]}>{person.name} only finds out you said yes if they say yes too.</Body>
-      )}
 
       <Card>
         <Row style={{ justifyContent: 'space-between', marginBottom: space(3) }}>
@@ -178,8 +177,8 @@ export default function MatchDetail() {
       <ActionSheet visible={menu} onClose={() => setMenu(false)} title={person.name} actions={[
         ...(policy.remaining > 0
           ? [{ label: 'End introduction', icon: 'close-circle-outline' as const, onPress: unmatch,
-              detail: `Uses an unmatch · ${policy.remaining} of ${policy.limit} left` }]
-          : [{ label: 'No unmatches left right now', icon: 'hourglass-outline' as const, onPress: () => undefined,
+              detail: `Can’t be undone · ${policy.remaining} of ${policy.limit} left for now` }]
+          : [{ label: 'You can’t end another one yet', icon: 'hourglass-outline' as const, onPress: () => undefined,
               detail: 'Real connections take time. Blocking is always available.' }]),
         { label: 'Block', icon: 'ban-outline', onPress: block, destructive: true, detail: 'They can no longer see or message you' },
         { label: 'Report', icon: 'flag-outline', destructive: true, detail: 'Blocks them and tells our team',
@@ -192,10 +191,12 @@ export default function MatchDetail() {
 const styles = StyleSheet.create({
   header: { marginTop: space(4), marginBottom: space(4) },
   name: { ...type.title, color: colors.ink },
-  fade: { alignItems: 'flex-start', gap: space(2), backgroundColor: colors.blush, borderRadius: 12, padding: space(3), marginBottom: space(4) },
+  fade: { position: 'absolute', left: space(3), top: space(3) },
+  decide: { flex: 1, gap: space(2) },
+  private: { ...type.small, color: colors.muted, textAlign: 'center' },
   section: { ...type.label, color: colors.muted, textTransform: 'uppercase' },
   reason: { flexDirection: 'row', gap: space(2), marginTop: space(3) },
-  reasonTitle: { ...type.body, fontWeight: '700', color: colors.ink },
+  reasonTitle: { ...type.body, fontFamily: fonts.bold, color: colors.ink },
   quote: { ...type.heading, fontSize: 19, color: colors.ink, marginTop: space(2) },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginTop: space(3) },
   icebreaker: { backgroundColor: colors.blush, borderRadius: 16, padding: space(4), gap: space(2) },

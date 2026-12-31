@@ -11,8 +11,9 @@ import { colors, fonts } from '../lib/theme';
 
 export default function RootLayout() {
   const [loaded] = useFonts({
-    [fonts.display]: require('../../assets/fonts/bricolage.ttf'),
-    [fonts.body]: require('../../assets/fonts/instrument.ttf'),
+    [fonts.display]: require('../../assets/fonts/bricolage-bold.ttf'),
+    [fonts.body]: require('../../assets/fonts/instrument-regular.ttf'),
+    [fonts.bold]: require('../../assets/fonts/instrument-bold.ttf'),
   });
   if (!loaded) return <Loading />;
   return (
@@ -29,9 +30,9 @@ export default function RootLayout() {
             headerStyle: { backgroundColor: colors.cream },
             headerShadowVisible: false,
           }}>
-            <Stack.Screen name="match/[id]" options={{ headerShown: true, title: 'Introduction' }} />
-            <Stack.Screen name="chat/[id]" options={{ headerShown: true, title: 'Chat' }} />
-            <Stack.Screen name="report/[id]" options={{ headerShown: true, title: 'Report', presentation: 'modal' }} />
+            <Stack.Screen name="match/[id]" options={{ headerShown: true, title: '' }} />
+            <Stack.Screen name="chat/[id]" options={{ headerShown: true, title: '' }} />
+            <Stack.Screen name="report/[id]" options={{ headerShown: true, title: '', presentation: 'modal' }} />
           </Stack>
           </LiveLayer>
         </SessionProvider>

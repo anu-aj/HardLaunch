@@ -15,7 +15,7 @@ import { api } from '../../lib/api';
 import { dismissPushPrompt, pushPrompt, registerForPush } from '../../lib/notifications';
 import { useLiveEvents } from '../../lib/realtime';
 import { useSession } from '../../lib/session';
-import { colors, radius, space, type } from '../../lib/theme';
+import { colors, fonts, radius, space, type } from '../../lib/theme';
 import { dropLabel, timeLeft } from '../../lib/time';
 import type { Match } from '../../lib/types';
 import { useLoad } from '../../lib/useLoad';
@@ -71,10 +71,10 @@ export default function Introductions() {
           return (
             <Pressable key={person.id} accessibilityRole="button"
               accessibilityLabel={`Open introduction to ${person.name}`}
-              accessibilityHint={`${meetLabel(match)}. ${match.score_label}.${left ? ` ${left}.` : ''}`}
+              accessibilityHint={`${meetLabel(match)}. ${match.reasons[0]?.text ?? ''}${left ? ` ${left}.` : ''}`}
               onPress={() => router.push({ pathname: '/match/[id]', params: { id: person.id } })}
               style={({ pressed }) => [styles.card, pressed && { transform: [{ scale: 0.99 }], opacity: 0.95 }]}>
-              <Portrait person={person} height={200} radius={0}>
+              <Portrait person={person} height={person.photo ? 260 : 168} radius={0}>
                 <Row style={styles.overlay}>
                   <Pill label={meetLabel(match)} tone={match.meet_status === 'mutual' ? 'pink' : 'plain'}
                     icon={match.meet_status === 'mutual' ? 'heart' : match.meet_status === 'waiting' ? 'checkmark' : 'sparkles-outline'} />
@@ -90,14 +90,13 @@ export default function Introductions() {
                 <View style={styles.reason}>
                   <Ionicons name="sparkles" size={16} color={colors.brand2} style={{ marginTop: 3 }} />
                   <Body style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '700' }}>{match.score_label}. </Text>
-                    {match.reasons[0]?.title ?? match.explore.title}
+                    {match.reasons[0]?.text ?? match.explore.text}
                   </Body>
                 </View>
                 {match.meet_status === 'mutual' ? (
                   <Row style={styles.cta}><Text style={styles.ctaText}>Say hello</Text><Ionicons name="arrow-forward" size={18} color={colors.brand2} /></Row>
                 ) : (
-                  <Row style={styles.cta}><Text style={styles.ctaText}>See why you were introduced</Text><Ionicons name="arrow-forward" size={18} color={colors.brand2} /></Row>
+                  <Row style={styles.cta}><Text style={styles.ctaText}>See the full introduction</Text><Ionicons name="arrow-forward" size={18} color={colors.brand2} /></Row>
                 )}
               </View>
             </Pressable>
@@ -154,8 +153,8 @@ const styles = StyleSheet.create({
   name: { ...type.title, fontSize: 24, lineHeight: 30, color: colors.ink },
   reason: { flexDirection: 'row', gap: space(2), marginTop: space(3), backgroundColor: colors.cream, borderRadius: 12, padding: space(3) },
   cta: { marginTop: space(3), gap: space(1) },
-  ctaText: { ...type.body, fontWeight: '700', color: colors.brand2 },
+  ctaText: { ...type.body, fontFamily: fonts.bold, color: colors.brand2 },
   empty: { flexDirection: 'row', alignItems: 'center', gap: space(3), borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.line, borderRadius: radius.card, padding: space(4), marginBottom: space(4) },
-  emptyTitle: { ...type.body, fontWeight: '700', color: colors.ink },
+  emptyTitle: { ...type.body, fontFamily: fonts.bold, color: colors.ink },
   push: { backgroundColor: colors.lilac, borderColor: colors.lilac },
 });

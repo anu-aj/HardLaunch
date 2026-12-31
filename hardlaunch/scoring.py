@@ -202,6 +202,17 @@ DIMENSION_LABELS = {
     "organised": "Making plans", "novelty": "Trying new things", "commitment": "Relationship pace",
 }
 
+# One plain sentence each: shown alone on the introduction card. They say two answers are
+# alike, never which answer either person gave.
+DIMENSION_REASONS = {
+    "avoidance": "You lean on a partner in a similar way.",
+    "conflict": "You talk through disagreements in a similar way.",
+    "stability": "You react alike when plans change.",
+    "organised": "You like to plan life in a similar way.",
+    "novelty": "You have a similar appetite for trying new things.",
+    "commitment": "You want a relationship to move at a similar pace.",
+}
+
 ATTACHMENT_STYLES = {
     "secure": {
         "name": "Secure",
@@ -302,7 +313,7 @@ def quiz_details(me, other):
     for gap, area in gaps:
         if gap <= 0.5 and len(reasons) < 3:
             reasons.append({"title": DIMENSION_LABELS[area],
-                            "text": "Your answers in this area are similar. It could be a good place to start."})
+                            "text": DIMENSION_REASONS[area]})
     if len(reasons) < 2:
         reasons.append({"title": "The same intention", "text": f"You're both here for: {me.intention.lower()}."})
     if len(reasons) < 2:

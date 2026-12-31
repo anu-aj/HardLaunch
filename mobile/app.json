@@ -15,7 +15,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#312070",
+        "backgroundColor": "#2A1A4A",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -28,7 +28,7 @@
       "output": "single",
       "bundler": "metro",
       "name": "HardLaunch",
-      "themeColor": "#312070"
+      "themeColor": "#2A1A4A"
     },
     "plugins": [
       "expo-router",
@@ -38,7 +38,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Choose a profile photo to show your introductions.",
-          "cameraPermission": false,
+          "cameraPermission": "Take a selfie to verify that your photo is really you.",
           "microphonePermission": false
         }
       ],
@@ -47,14 +47,14 @@
         {
           "image": "./assets/splash-icon.png",
           "imageWidth": 180,
-          "backgroundColor": "#F6F3FB"
+          "backgroundColor": "#FBF6F0"
         }
       ],
       [
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#D43A78",
+          "color": "#C93A19",
           "defaultChannel": "default"
         }
       ]

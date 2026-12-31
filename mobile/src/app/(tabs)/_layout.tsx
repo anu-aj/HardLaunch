@@ -10,9 +10,10 @@ import { useSession } from '../../lib/session';
 import { colors, fonts } from '../../lib/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
-function icon(name: IconName) {
-  return function TabIcon({ color, size }: { color: ColorValue; size: number }) {
-    return <Ionicons name={name} color={typeof color === 'string' ? color : colors.muted} size={size} />;
+/** Outlined when idle, filled when current, so the open tab doesn't rely on colour alone. */
+function icon(name: IconName, current: IconName) {
+  return function TabIcon({ color, size, focused }: { color: ColorValue; size: number; focused: boolean }) {
+    return <Ionicons name={focused ? current : name} color={typeof color === 'string' ? color : colors.muted} size={size} />;
   };
 }
 
@@ -31,12 +32,12 @@ export default function TabsLayout() {
       tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.line, minHeight: 60 },
       sceneStyle: { backgroundColor: colors.cream },
     }}>
-      <Tabs.Screen name="introductions" options={{ title: 'Introductions', tabBarIcon: icon('heart-outline') }} />
+      <Tabs.Screen name="introductions" options={{ title: 'This week', tabBarIcon: icon('heart-outline', 'heart') }} />
       <Tabs.Screen name="chats" options={{
-        title: 'Chats', tabBarIcon: icon('chatbubbles-outline'),
+        title: 'Chats', tabBarIcon: icon('chatbubbles-outline', 'chatbubbles'),
         tabBarBadge: unread.size ? unread.size : undefined, tabBarBadgeStyle: { backgroundColor: colors.pinkDeep },
       }} />
-      <Tabs.Screen name="you" options={{ title: 'You', tabBarIcon: icon('person-circle-outline') }} />
+      <Tabs.Screen name="you" options={{ title: 'You', tabBarIcon: icon('person-circle-outline', 'person-circle') }} />
     </Tabs>
   );
 }
